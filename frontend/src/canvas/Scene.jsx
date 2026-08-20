@@ -31,8 +31,9 @@ function distributeHealth(d, type, riskScore) {
 
 function updateOverlay(ref, label, healthValue) {
   if (ref.current) {
-    ref.current.innerText = `${label}: ${Math.round(healthValue)}%`
-    ref.current.style.color = healthValue < 50 ? '#ef4444' : (healthValue < 80 ? '#f59e0b' : '#34d399')
+    const riskValue = Math.max(0, 100 - healthValue)
+    ref.current.innerText = `${label} Risk: ${Math.round(riskValue)}%`
+    ref.current.style.color = riskValue > 50 ? '#ef4444' : (riskValue > 20 ? '#f59e0b' : '#34d399')
   }
 }
 
@@ -40,6 +41,7 @@ function updateOverlay(ref, label, healthValue) {
 function MillMesh({ dataRef, color = '#3b82f6' }) {
   const groupRef = useRef(); const spinnerRef = useRef(); const vibBodyRef = useRef(); const glowRef = useRef();
   const bearingHealthRef = useRef(); const motorHealthRef = useRef(); const overallRiskRef = useRef();
+
   useFrame((state, delta) => {
     const d = dataRef?.current
     if (!d || !groupRef.current) return
@@ -71,17 +73,17 @@ function MillMesh({ dataRef, color = '#3b82f6' }) {
       <mesh position={[0, 1.0, -0.2]} castShadow><boxGeometry args={[0.5, 1.5, 0.6]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
       <group position={[0, 1.4, -0.6]}>
         <mesh castShadow><cylinderGeometry args={[0.25, 0.25, 0.6, 16]} rotation={[Math.PI / 2, 0, 0]} /><meshStandardMaterial color="#334155" metalness={0.6} roughness={0.6} /></mesh>
-        <Html position={[0, 0.4, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={motorHealthRef}>Motor: 100%</div></Html>
+        <Html position={[0, 0.4, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={motorHealthRef}>Motor Risk: 0%</div></Html>
       </group>
       <group ref={spinnerRef} position={[0, 1.4, 0.3]}>
         <mesh castShadow ref={glowRef}><cylinderGeometry args={[0.15, 0.2, 0.6, 16]} /><meshStandardMaterial color={color} metalness={0.7} roughness={0.2} emissive={color} emissiveIntensity={0.5} /></mesh>
         <group position={[0, 0.15, 0]}>
           <mesh castShadow><torusGeometry args={[0.22, 0.04, 16, 32]} rotation={[Math.PI / 2, 0, 0]} /><meshStandardMaterial color="#cbd5e1" metalness={1.0} roughness={0.1} /></mesh>
-          <Html position={[0.4, 0, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={bearingHealthRef}>Bearing: 100%</div></Html>
+          <Html position={[0.4, 0, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={bearingHealthRef}>Bearing Risk: 0%</div></Html>
         </group>
         <mesh position={[0, -0.4, 0]}><coneGeometry args={[0.08, 0.3, 16]} /><meshStandardMaterial color="#94a3b8" metalness={1.0} roughness={0.1} /></mesh>
       </group>
-      <Html position={[0, 2.4, 0]} center><div className="text-xs font-black font-mono tracking-widest whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" ref={overallRiskRef}>SYSTEM RISK: 0%</div></Html>
+      <Html position={[0, 2.4, 0]} center><div className="text-xs font-black font-mono tracking-wide whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] uppercase animate-pulse" ref={overallRiskRef}>System Risk: 0%</div></Html>
     </group>
   )
 }
@@ -90,6 +92,7 @@ function MillMesh({ dataRef, color = '#3b82f6' }) {
 function LatheMesh({ dataRef, color = '#14b8a6' }) {
   const groupRef = useRef(); const chuckRef = useRef(); const vibBodyRef = useRef(); const glowRef = useRef();
   const bearingHealthRef = useRef(); const motorHealthRef = useRef(); const overallRiskRef = useRef();
+
   useFrame((state, delta) => {
     const d = dataRef?.current; if (!d || !groupRef.current) return
     const riskScore = d.risk_score || 0; const t = state.clock.elapsedTime
@@ -119,7 +122,7 @@ function LatheMesh({ dataRef, color = '#14b8a6' }) {
       <mesh position={[-1.0, 0.7, 0]} castShadow><boxGeometry args={[0.8, 1.0, 0.8]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
       <group position={[-1.0, 1.4, -0.2]}>
         <mesh castShadow><cylinderGeometry args={[0.2, 0.2, 0.6, 16]} rotation={[0, 0, Math.PI / 2]} /><meshStandardMaterial color="#334155" metalness={0.6} roughness={0.6} /></mesh>
-        <Html position={[0, 0.4, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={motorHealthRef}>Motor: 100%</div></Html>
+        <Html position={[0, 0.4, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={motorHealthRef}>Motor Risk: 0%</div></Html>
       </group>
       <group position={[-0.5, 0.8, 0]}>
         <group ref={chuckRef} rotation={[0, 0, -Math.PI / 2]}>
@@ -128,10 +131,10 @@ function LatheMesh({ dataRef, color = '#14b8a6' }) {
           <mesh position={[0, 0.25, -0.2]} castShadow><boxGeometry args={[0.1, 0.1, 0.1]} /><meshStandardMaterial color="#94a3b8" metalness={1.0} /></mesh>
         </group>
         <mesh position={[-0.25, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow><torusGeometry args={[0.35, 0.05, 16, 32]} /><meshStandardMaterial color="#cbd5e1" metalness={1.0} roughness={0.1} /></mesh>
-        <Html position={[0, 0.6, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={bearingHealthRef}>Bearing: 100%</div></Html>
+        <Html position={[0, 0.6, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={bearingHealthRef}>Bearing Risk: 0%</div></Html>
       </group>
       <mesh position={[1.0, 0.5, 0]} castShadow><boxGeometry args={[0.4, 0.6, 0.6]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
-      <Html position={[0, 2.0, 0]} center><div className="text-xs font-black font-mono tracking-widest whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" ref={overallRiskRef}>SYSTEM RISK: 0%</div></Html>
+      <Html position={[0, 2.0, 0]} center><div className="text-xs font-black font-mono tracking-wide whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] uppercase animate-pulse" ref={overallRiskRef}>System Risk: 0%</div></Html>
     </group>
   )
 }
@@ -140,6 +143,7 @@ function LatheMesh({ dataRef, color = '#14b8a6' }) {
 function DrillMesh({ dataRef, color = '#f59e0b' }) {
   const groupRef = useRef(); const spindleRef = useRef(); const vibBodyRef = useRef(); const glowRef = useRef();
   const mechHealthRef = useRef(); const motorHealthRef = useRef(); const overallRiskRef = useRef();
+
   useFrame((state, delta) => {
     const d = dataRef?.current; if (!d || !groupRef.current) return
     const riskScore = d.risk_score || 0; const t = state.clock.elapsedTime
@@ -168,29 +172,30 @@ function DrillMesh({ dataRef, color = '#f59e0b' }) {
       <mesh position={[0, 1.5, -0.3]} castShadow><cylinderGeometry args={[0.2, 0.2, 3.0, 16]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
       <group ref={vibBodyRef} position={[0, 2.5, 0]}>
         <mesh castShadow><boxGeometry args={[0.8, 0.6, 1.2]} /><meshStandardMaterial color="#334155" metalness={0.6} roughness={0.6} /></mesh>
-        <Html position={[0, 0.5, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={motorHealthRef}>Motor: 100%</div></Html>
+        <Html position={[0, 0.5, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={motorHealthRef}>Motor Risk: 0%</div></Html>
         <group ref={spindleRef} position={[0, -0.6, 0.3]}>
           <mesh castShadow ref={glowRef}><cylinderGeometry args={[0.1, 0.1, 0.8, 16]} /><meshStandardMaterial color={color} metalness={0.7} roughness={0.2} emissive={color} emissiveIntensity={0.5} /></mesh>
           <mesh position={[0, -0.45, 0]} castShadow><coneGeometry args={[0.05, 0.3, 16]} /><meshStandardMaterial color="#cbd5e1" metalness={1.0} roughness={0.1} /></mesh>
         </group>
-        <Html position={[0.4, -0.3, 0.3]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={mechHealthRef}>Feed: 100%</div></Html>
+        <Html position={[0.4, -0.3, 0.3]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={mechHealthRef}>Feed Risk: 0%</div></Html>
       </group>
       <mesh position={[0, 1.0, 0.2]} castShadow><boxGeometry args={[0.8, 0.1, 0.8]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
-      <Html position={[0, 3.2, 0]} center><div className="text-xs font-black font-mono tracking-widest whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" ref={overallRiskRef}>SYSTEM RISK: 0%</div></Html>
+      <Html position={[0, 3.2, 0]} center><div className="text-xs font-black font-mono tracking-wide whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] uppercase animate-pulse" ref={overallRiskRef}>System Risk: 0%</div></Html>
     </group>
   )
 }
 
 // ── Conveyor Belt Mesh ───────────────────────────────────────────────────────
 function ConveyorMesh({ dataRef, color = '#8b5cf6' }) {
-  const groupRef = useRef(); const roller1Ref = useRef(); const roller2Ref = useRef(); const vibBodyRef = useRef(); const glowRef = useRef();
+  const groupRef = useRef(); const roller2Ref = useRef(); const vibBodyRef = useRef(); const glowRef = useRef();
   const bearingHealthRef = useRef(); const motorHealthRef = useRef(); const overallRiskRef = useRef();
+
   useFrame((state, delta) => {
     const d = dataRef?.current; if (!d || !groupRef.current) return
     const riskScore = d.risk_score || 0; const t = state.clock.elapsedTime
-    if (roller1Ref.current) {
+    if (glowRef.current) {
       const spd = ((d.rpm || 0) / 60) * 2.0 * delta
-      roller1Ref.current.rotation.x += spd
+      glowRef.current.rotation.x += spd
       if(roller2Ref.current) roller2Ref.current.rotation.x += spd
     }
     if (vibBodyRef.current) {
@@ -216,20 +221,20 @@ function ConveyorMesh({ dataRef, color = '#8b5cf6' }) {
       <group ref={vibBodyRef} position={[0, 0.8, 0]}>
         <mesh castShadow receiveShadow><boxGeometry args={[4.0, 0.1, 1.2]} /><meshStandardMaterial color="#0f172a" metalness={0.9} roughness={0.4} /></mesh>
         <group position={[-1.8, 0, 0]}>
-          <mesh ref={roller1Ref} rotation={[0, 0, Math.PI/2]} castShadow ref={glowRef}><cylinderGeometry args={[0.2, 0.2, 1.2, 16]} /><meshStandardMaterial color={color} metalness={0.7} roughness={0.2} emissive={color} emissiveIntensity={0.5} /></mesh>
-          <Html position={[0, 0.4, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={bearingHealthRef}>Bearings: 100%</div></Html>
+          <mesh ref={glowRef} rotation={[0, 0, Math.PI/2]} castShadow><cylinderGeometry args={[0.2, 0.2, 1.2, 16]} /><meshStandardMaterial color={color} metalness={0.7} roughness={0.2} emissive={color} emissiveIntensity={0.5} /></mesh>
+          <Html position={[0, 0.4, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={bearingHealthRef}>Bearings Risk: 0%</div></Html>
         </group>
         <group position={[1.8, 0, 0]}>
           <mesh ref={roller2Ref} rotation={[0, 0, Math.PI/2]} castShadow><cylinderGeometry args={[0.2, 0.2, 1.2, 16]} /><meshStandardMaterial color="#cbd5e1" metalness={1.0} roughness={0.1} /></mesh>
         </group>
         <mesh position={[2.0, -0.4, 0]} castShadow><boxGeometry args={[0.6, 0.6, 0.6]} /><meshStandardMaterial color="#334155" metalness={0.6} roughness={0.6} /></mesh>
-        <Html position={[2.0, 0.1, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={motorHealthRef}>Motor: 100%</div></Html>
+        <Html position={[2.0, 0.1, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={motorHealthRef}>Motor Risk: 0%</div></Html>
       </group>
       <mesh position={[-1.5, 0.4, 0.4]} castShadow><cylinderGeometry args={[0.05, 0.05, 0.8]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
       <mesh position={[-1.5, 0.4, -0.4]} castShadow><cylinderGeometry args={[0.05, 0.05, 0.8]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
       <mesh position={[1.5, 0.4, 0.4]} castShadow><cylinderGeometry args={[0.05, 0.05, 0.8]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
       <mesh position={[1.5, 0.4, -0.4]} castShadow><cylinderGeometry args={[0.05, 0.05, 0.8]} /><meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.3} /></mesh>
-      <Html position={[0, 1.8, 0]} center><div className="text-xs font-black font-mono tracking-widest whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" ref={overallRiskRef}>SYSTEM RISK: 0%</div></Html>
+      <Html position={[0, 1.8, 0]} center><div className="text-xs font-black font-mono tracking-wide whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] uppercase animate-pulse" ref={overallRiskRef}>System Risk: 0%</div></Html>
     </group>
   )
 }
@@ -238,6 +243,7 @@ function ConveyorMesh({ dataRef, color = '#8b5cf6' }) {
 function PumpMesh({ dataRef, color = '#ef4444' }) {
   const groupRef = useRef(); const impRef = useRef(); const vibBodyRef = useRef(); const glowRef = useRef();
   const bearingHealthRef = useRef(); const motorHealthRef = useRef(); const overallRiskRef = useRef();
+
   useFrame((state, delta) => {
     const d = dataRef?.current; if (!d || !groupRef.current) return
     const riskScore = d.risk_score || 0; const t = state.clock.elapsedTime
@@ -266,15 +272,15 @@ function PumpMesh({ dataRef, color = '#ef4444' }) {
       <mesh castShadow receiveShadow><boxGeometry args={[1.8, 0.2, 1.0]} /><meshStandardMaterial color="#0f172a" metalness={0.9} roughness={0.4} /></mesh>
       <group ref={vibBodyRef} position={[0, 0.5, 0]}>
         <mesh position={[-0.4, 0, 0]} castShadow><cylinderGeometry args={[0.3, 0.3, 0.8, 16]} rotation={[0, 0, Math.PI/2]} /><meshStandardMaterial color="#334155" metalness={0.6} roughness={0.6} /></mesh>
-        <Html position={[-0.4, 0.5, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={motorHealthRef}>Motor: 100%</div></Html>
+        <Html position={[-0.4, 0.5, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={motorHealthRef}>Motor Risk: 0%</div></Html>
         <group position={[0.4, 0, 0]}>
           <mesh castShadow ref={glowRef}><cylinderGeometry args={[0.4, 0.4, 0.3, 16]} rotation={[0, 0, Math.PI/2]} /><meshStandardMaterial color={color} metalness={0.7} roughness={0.2} emissive={color} emissiveIntensity={0.5} /></mesh>
           <mesh ref={impRef} position={[0.2, 0, 0]} rotation={[0, 0, Math.PI/2]}><torusGeometry args={[0.2, 0.05, 16, 32]} /><meshStandardMaterial color="#cbd5e1" metalness={1.0} roughness={0.1} /></mesh>
-          <Html position={[0.2, 0.5, 0]} center><div className="text-[10px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" ref={bearingHealthRef}>Impeller: 100%</div></Html>
+          <Html position={[0.2, 0.5, 0]} center><div className="text-[11px] font-mono font-bold whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] animate-pulse" ref={bearingHealthRef}>Impeller Risk: 0%</div></Html>
         </group>
         <mesh position={[0.4, 0.4, 0]} castShadow><cylinderGeometry args={[0.1, 0.1, 0.4, 16]} /><meshStandardMaterial color="#94a3b8" metalness={1.0} roughness={0.1} /></mesh>
       </group>
-      <Html position={[0, 1.8, 0]} center><div className="text-xs font-black font-mono tracking-widest whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]" ref={overallRiskRef}>SYSTEM RISK: 0%</div></Html>
+      <Html position={[0, 1.8, 0]} center><div className="text-xs font-black font-mono tracking-wide whitespace-nowrap drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] uppercase animate-pulse" ref={overallRiskRef}>System Risk: 0%</div></Html>
     </group>
   )
 }
@@ -290,41 +296,44 @@ export default function Scene({ dataRef, machineType = 'cnc_mill' }) {
   else if (machineType === 'pump') { MeshComponent = PumpMesh; machineColor = '#ef4444'; }
 
   return (
-    <Canvas
-      camera={{ position: [4, 3, 4], fov: 45 }}
-      shadows
-      gl={{ antialias: true, alpha: true }}
-      style={{ background: 'transparent' }}
-    >
-      <ambientLight intensity={0.3} />
-      <directionalLight position={[5, 8, 5]} intensity={1.2} castShadow shadow-mapSize={[1024, 1024]} />
-      <pointLight position={[-3, 2, -3]} intensity={0.6} color="#1d4ed8" />
-      <pointLight position={[3, 1, 3]}  intensity={0.4} color="#0e7490" />
+    <div className="relative w-full h-full min-h-0 flex-1">
+      {/* 3D Canvas */}
+      <Canvas
+        camera={{ position: [4, 3, 4], fov: 45 }}
+        shadows
+        gl={{ antialias: true, alpha: true }}
+        style={{ background: 'transparent', width: '100%', height: '100%' }}
+      >
+        <ambientLight intensity={0.3} />
+        <directionalLight position={[5, 8, 5]} intensity={1.2} castShadow shadow-mapSize={[1024, 1024]} />
+        <pointLight position={[-3, 2, -3]} intensity={0.6} color="#1d4ed8" />
+        <pointLight position={[3, 1, 3]}  intensity={0.4} color="#0e7490" />
 
-      <Environment preset="city" />
+        <Environment preset="city" />
 
-      <Grid
-        position={[0, -0.22, 0]}
-        args={[10, 10]}
-        cellSize={0.5}
-        cellColor="#1e3a5f"
-        sectionColor="#1e40af"
-        fadeDistance={8}
-        infiniteGrid
-      />
+        <Grid
+          position={[0, -0.22, 0]}
+          args={[10, 10]}
+          cellSize={0.5}
+          cellColor="#1e3a5f"
+          sectionColor="#1e40af"
+          fadeDistance={8}
+          infiniteGrid
+        />
 
-      <MeshComponent dataRef={dataRef} color={machineColor} />
+        <MeshComponent dataRef={dataRef} color={machineColor} />
 
-      <OrbitControls
-        makeDefault
-        minDistance={2}
-        maxDistance={10}
-        minPolarAngle={0.2}
-        maxPolarAngle={Math.PI / 2.1}
-        enablePan={false}
-        autoRotate
-        autoRotateSpeed={0.4}
-      />
-    </Canvas>
+        <OrbitControls
+          makeDefault
+          minDistance={2}
+          maxDistance={10}
+          minPolarAngle={0.2}
+          maxPolarAngle={Math.PI / 2.1}
+          enablePan={false}
+          autoRotate
+          autoRotateSpeed={0.4}
+        />
+      </Canvas>
+    </div>
   )
 }

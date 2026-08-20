@@ -66,14 +66,14 @@ export default function TweakPanel({ machineId }) {
     <div className="glass rounded-2xl p-4 flex flex-col gap-3 shadow-md">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[#3c4043] pb-2.5">
-        <h3 className="text-[11px] font-bold tracking-wider text-[#8ab4f8] uppercase flex items-center gap-1.5">
+        <h3 className="text-[11px] font-bold tracking-wide text-[#8ab4f8] uppercase flex items-center gap-1.5">
           <Settings2 size={13} />
           MANUAL SENSOR OVERRIDE
         </h3>
         <button
           onClick={handleSave}
           disabled={loading}
-          className="ripple text-[10px] px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer transition-all duration-200 disabled:opacity-40
+          className="ripple text-[11px] px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer transition-all duration-200 disabled:opacity-40
                      bg-[rgba(138,180,248,0.08)] border border-[rgba(138,180,248,0.25)] text-[#8ab4f8] hover:bg-[rgba(138,180,248,0.15)]"
         >
           <Save size={12} />
@@ -93,10 +93,10 @@ export default function TweakPanel({ machineId }) {
         {Object.entries(tweaks).map(([key, value]) => (
           <div key={key} className="flex flex-col gap-1.5">
             <div className="flex justify-between items-end">
-              <label className="text-[10px] uppercase font-bold text-[#9aa0a6] tracking-wider">
+              <label className="text-[11px] uppercase font-bold text-slate-300 tracking-wide">
                 {key}
               </label>
-              <span className="text-[10px] font-mono text-[#e8eaed] font-bold bg-[#202124] px-2 py-0.5 rounded-lg border border-[#3c4043] shadow-inner">
+              <span className="text-[11px] font-mono text-[#e8eaed] font-bold bg-[#202124] px-2 py-0.5 rounded-lg border border-[#3c4043] shadow-inner">
                 {value}
               </span>
             </div>
@@ -109,7 +109,7 @@ export default function TweakPanel({ machineId }) {
               onChange={(e) => handleChange(key, e.target.value)}
               className="w-full h-1.5 bg-[#202124] rounded-lg appearance-none cursor-pointer accent-[#8ab4f8] hover:accent-[#8ab4f8]/80 transition-all border border-[#3c4043]"
             />
-            <div className="flex justify-between text-[9px] text-[#9aa0a6] font-mono mt-0.5">
+            <div className="flex justify-between text-[11px] text-slate-300 font-mono mt-0.5">
               <span>{bounds[key].min}</span>
               <span>{bounds[key].max}</span>
             </div>

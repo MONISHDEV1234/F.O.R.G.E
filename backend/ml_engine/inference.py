@@ -50,23 +50,28 @@ class MachineMLContext:
         from ml_engine.dataset_loader import load_hust_data
         
         logger.info(f"[{self.machine_id}] Loading and scaling HUST dataset/fallback normal readings...")
-        raw_samples = load_hust_data(is_anomaly_detection=True, profile=self.profile, limit_files=5)
+        # Load up to 15 blocks to densely cover baseline drift range
+        raw_samples = load_hust_data(is_anomaly_detection=True, profile=self.profile, limit_files=15)
         
         collected = []
-        for row in raw_samples:
-            reading = {
-                "rpm":         row[0],
-                "temperature": row[1],
-                "vibration":   row[2],
-                "current":     row[3]
-            }
-            feature_vec = self.extractor.update(reading)
-            if feature_vec is not None:
-                collected.append(feature_vec)
+        for block in raw_samples:
+            # Reset rolling feature extractor at the start of each block to avoid transition artifacts
+            self.extractor = RollingFeatureExtractor(self.machine_id, window_size=WINDOW_SIZE)
+            for row in block:
+                reading = {
+                    "rpm":         row[0],
+                    "temperature": row[1],
+                    "vibration":   row[2],
+                    "current":     row[3]
+                }
+                feature_vec = self.extractor.update(reading)
+                if feature_vec is not None:
+                    collected.append(feature_vec)
 
         if not collected:
             # Absolute fallback if somehow feature extractor didn't produce enough samples
             logger.warning(f"[{self.machine_id}] Warmup feature extractor empty! Doing direct fallback...")
+            self.extractor = RollingFeatureExtractor(self.machine_id, window_size=WINDOW_SIZE)
             for i in range(200):
                 t_sec = i * 0.1
                 reading = generate_normal_reading(t_sec, self.profile)
@@ -193,3 +198,9 @@ def get_risk_score(machine_id: str, telemetry: dict) -> float:
 def is_machine_ready(machine_id: str) -> bool:
     ctx = _contexts.get(machine_id)
     return ctx.is_ready if ctx else False
+
+
+def remove_machine_context(machine_id: str):
+    """Remove a machine's ML context from the registry."""
+    _contexts.pop(machine_id, None)
+    logger.info(f"ML context removed for '{machine_id}'.")

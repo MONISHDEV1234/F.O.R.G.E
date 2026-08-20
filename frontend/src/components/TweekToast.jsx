@@ -62,7 +62,7 @@ export default function TweekToast({ machineId }) {
         {/* Close Button */}
         <button 
           onClick={handleClose}
-          className="absolute top-3 right-3 text-[#9aa0a6] hover:text-[#e8eaed] transition-colors z-20 p-1.5 cursor-pointer hover:bg-[#3c4043] rounded-full"
+          className="absolute top-3 right-3 text-slate-300 hover:text-[#e8eaed] transition-colors z-20 p-1.5 cursor-pointer hover:bg-[#3c4043] rounded-full"
         >
           <X size={15} />
         </button>
@@ -73,7 +73,7 @@ export default function TweekToast({ machineId }) {
           </div>
           
           <div className="flex-1 pr-4">
-            <h3 className="text-[#ee675c] font-bold tracking-wider text-[9px] uppercase mb-1 flex items-center gap-1.5">
+            <h3 className="text-[#ee675c] font-bold tracking-wide text-[11px] uppercase mb-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#ee675c] animate-pulse" />
               SYSTEM ANOMALY DIAGNOSIS
             </h3>
@@ -82,18 +82,18 @@ export default function TweekToast({ machineId }) {
               {diag?.fault_label || activeTweek.message}
             </h4>
             
-            <p className="text-[#9aa0a6] text-[11px] mb-3 leading-relaxed">
+            <p className="text-slate-300 text-[11px] mb-3 leading-relaxed">
               {diag?.summary || 'Machine is in a critical state.'}
             </p>
             
             {diag?.recommended_action && (
               <div className="bg-[rgba(238,103,92,0.08)] border border-[rgba(238,103,92,0.25)] rounded-xl p-2.5">
-                <span className="block text-[9px] font-bold text-[#ee675c] mb-1 tracking-wider">RECOMMENDED MITIGATION</span>
+                <span className="block text-[11px] font-bold text-[#ee675c] mb-1 tracking-wide">RECOMMENDED MITIGATION</span>
                 <span className="text-[11px] text-[#e8eaed] leading-relaxed">{diag.recommended_action}</span>
               </div>
             )}
             
-            <div className="mt-3.5 flex items-center justify-between text-[10px] text-[#9aa0a6] font-mono">
+            <div className="mt-3.5 flex items-center justify-between text-[11px] text-slate-300 font-mono">
               <span className="font-bold">Risk Level: {Math.round(activeTweek.risk_score)}%</span>
               <span>{new Date(activeTweek.timestamp * 1000).toLocaleTimeString()}</span>
             </div>

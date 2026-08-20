@@ -26,7 +26,7 @@ const RISK_UPDATE_THRESHOLD = 2.0   // Only update store if risk changes by ≥2
  *     meshRef.current.rotation.y = dataRef.current.rpm / 3200 * Math.PI
  *   })
  */
-export function useSSEStream(machineId) {
+export function useSSEStream(machineId, active = true) {
   // ── The critical bypass ref — raw telemetry lives here, NOT in state ──
   const dataRef = useRef({
     machine_id:  machineId,
@@ -74,7 +74,12 @@ export function useSSEStream(machineId) {
   }, [machineId, setConnectionStatus])
 
   useEffect(() => {
-    if (!machineId) return
+    if (!machineId || !active) {
+      if (!active && machineId) {
+        setConnectionStatus(machineId, 'disconnected')
+      }
+      return
+    }
 
     setConnectionStatus(machineId, 'connecting')
 
@@ -88,7 +93,7 @@ export function useSSEStream(machineId) {
       connectionRef.current?.close()
       setConnectionStatus(machineId, 'disconnected')
     }
-  }, [machineId, handleMessage, handleConnect, handleError, setConnectionStatus])
+  }, [machineId, active, handleMessage, handleConnect, handleError, setConnectionStatus])
 
   return { dataRef }
 }

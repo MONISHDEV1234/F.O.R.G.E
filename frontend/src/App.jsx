@@ -10,12 +10,29 @@ import NotFound from './pages/NotFound'
 import { useEffect } from 'react'
 import useAuthStore from './state/authStore'
 
-function ProtectedRoute({ children, requiredRole }) {
+function ProtectedRoute({ children, requiredRole, allowAll }) {
   const { token, user } = useAuthStore()
   if (!token) return <Navigate to="/login" replace />
-  if (requiredRole && user?.role !== requiredRole && user?.role !== 'admin') {
-    return <Navigate to="/operator" replace />
+  
+  if (allowAll) return children
+  
+  // Admin has full bypass
+  if (user?.role === 'admin') return children
+  
+  // If path has a required role, enforce it
+  if (requiredRole && user?.role !== requiredRole) {
+    if (user?.role === 'engineer') return <Navigate to="/engineer" replace />
+    if (user?.role === 'operator') return <Navigate to="/operator" replace />
+    return <Navigate to="/login" replace />
   }
+  
+  // If no required role is specified but it is a general protected route, restrict to admin
+  if (!requiredRole) {
+    if (user?.role === 'engineer') return <Navigate to="/engineer" replace />
+    if (user?.role === 'operator') return <Navigate to="/operator" replace />
+    return <Navigate to="/login" replace />
+  }
+
   return children
 }
 
@@ -39,7 +56,7 @@ export default function App() {
           </ProtectedRoute>
         } />
         <Route path="/operator" element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="operator">
             <OperatorDashboard />
           </ProtectedRoute>
         } />
@@ -49,14 +66,14 @@ export default function App() {
           </ProtectedRoute>
         } />
         
-        {/* Component / Fleet Dashboard */}
+        {/* Component / Fleet Dashboard - Restricted to Admin */}
         <Route path="/components" element={
-          <ProtectedRoute>
+          <ProtectedRoute requiredRole="admin">
             <ComponentsDashboard />
           </ProtectedRoute>
         } />
         <Route path="/components/:id" element={
-          <ProtectedRoute>
+          <ProtectedRoute allowAll>
             <ComponentDetail />
           </ProtectedRoute>
         } />

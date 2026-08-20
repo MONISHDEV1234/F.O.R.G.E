@@ -1,18 +1,19 @@
 // pages/EngineerDashboard.jsx — Primary Engineer View
-// Full-featured: 3D Digital Twin + Live Metrics + Risk Gauge + Alert Log + Fault Controls
+// Identical layout to Admin Component Detail view (Image 1)
 
 import { useState, useEffect, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useAuthStore from '../state/authStore'
 import useTelemetryStore from '../state/telemetryStore'
-import useAlertStore from '../state/alertStore'
 import { useSSEStream } from '../hooks/useSSEStream'
 import { machinesAPI } from '../services/api'
+import { ArrowLeft } from 'lucide-react'
 
 import Scene from '../canvas/Scene'
 import MachineCard from '../components/MachineCard'
 import RiskGauge from '../components/RiskGauge'
 import AIAlertLog from '../components/AIAlertLog'
+import MLAccuracyMatrix from '../components/MLAccuracyMatrix'
 import ControlPanel from '../components/ControlPanel'
 import TweakPanel from '../components/TweakPanel'
 import TweekToast from '../components/TweekToast'
@@ -38,39 +39,20 @@ function StatusDot({ machineId }) {
           animation: cfg.blink ? 'blink 1.4s ease-in-out infinite' : 'none',
         }}
       />
-      <span className="text-[10px] font-bold tracking-wider" style={{ color: cfg.color }}>
+      <span className="text-[11px] font-bold tracking-wide" style={{ color: cfg.color }}>
         {cfg.label}
       </span>
     </div>
   )
 }
 
-// ── Machine tab selector ─────────────────────────────────────────────────────
-function MachineTab({ machine, isActive, onClick }) {
-  return (
-    <button
-      id={`machine-tab-${machine.machine_id}`}
-      onClick={onClick}
-      className={`ripple flex flex-col px-4 py-2 rounded-xl border transition-all duration-200 text-left cursor-pointer
-        ${isActive
-          ? 'bg-[rgba(138,180,248,0.08)] text-[#8ab4f8] border-[rgba(138,180,248,0.25)] shadow-sm'
-          : 'bg-[#202124] text-[#9aa0a6] border-transparent hover:bg-[#3c4043] hover:text-[#e8eaed]'
-        }`}
-    >
-      <span className="text-xs font-bold tracking-wide">
-        {machine.name}
-      </span>
-      <span className="text-[10px] font-medium opacity-70 mt-0.5">{machine.location.replace('—', '—')}</span>
-    </button>
-  )
-}
-
-// ── Stream consumer sub-component (so hook runs per active machine) ──────────
-function MachineStreamConsumer({ machineId, machineType }) {
-  const { dataRef } = useSSEStream(machineId)
-  const riskScore   = useTelemetryStore((s) => s.riskScores[machineId] || 0)
-  const lastCleared = useTelemetryStore((s) => s.lastClearedAt[machineId])
+function SimulationView({ machine }) {
+  const { dataRef } = useSSEStream(machine.machine_id)
+  const riskScore   = useTelemetryStore((s) => s.riskScores[machine.machine_id] || 0)
+  const lastCleared = useTelemetryStore((s) => s.lastClearedAt[machine.machine_id])
   const [historyData, setHistoryData] = useState([])
+  const [showLogs, setShowLogs] = useState(false)
+  const [showAccuracy, setShowAccuracy] = useState(false)
 
   // Immediately flush chart history and telemetry ref risk metrics on repair or machine transition
   useEffect(() => {
@@ -78,7 +60,7 @@ function MachineStreamConsumer({ machineId, machineType }) {
     if (dataRef.current) {
       dataRef.current.risk_score = 0.0
     }
-  }, [lastCleared, machineId, dataRef])
+  }, [lastCleared, machine.machine_id, dataRef])
 
   useEffect(() => {
     // 1 Hz Throttled Sampler to push data from dataRef to the Recharts history list
@@ -115,65 +97,168 @@ function MachineStreamConsumer({ machineId, machineType }) {
   }, [dataRef])
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 animate-fade-up flex-1 min-h-0">
-      {/* Left: 3D Digital Twin & Telemetry Chart */}
-      <div className="lg:col-span-1 flex flex-col gap-3 h-full min-h-0">
-        <div
-          className="flex-1 glass rounded-2xl overflow-hidden relative flex flex-col bg-[#303134] border border-[#3c4043] shadow-md min-h-[250px]"
-        >
-          <div className="absolute top-4 left-4 z-10 bg-[#202124] px-3.5 py-1.5 rounded-xl border border-[#3c4043] shadow-sm select-none">
-            <span className="text-[9px] font-bold text-[#e8eaed] tracking-wider uppercase">Digital Twin Simulation</span>
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 animate-fade-up flex-1 min-h-0 h-full w-full">
+      {/* Left Column: Component Info Card, Risk Assessment, and Control Desk */}
+      <div className="lg:col-span-1 flex flex-col gap-3 overflow-y-auto min-h-0 pr-1">
+        
+        {/* Component Info Card */}
+        <div className="bg-[#0d0f20]/90 border border-white/5 shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-2xl p-4 flex flex-col items-center select-none text-center shrink-0">
+          {/* Avatar Circle */}
+          <div className="w-14 h-14 rounded-full bg-[#1b55e2] flex items-center justify-center text-2xl font-extrabold text-white mb-2 shadow-[0_0_24px_rgba(27,85,226,0.5)] border border-[#3b75ff]/20">
+            ⚙️
           </div>
-          <div className="absolute top-4 right-4 z-10 bg-[#202124] px-3.5 py-1.5 rounded-xl border border-[#3c4043] shadow-sm select-none">
-            <StatusDot machineId={machineId} />
+          {/* Component Name */}
+          <h2 className="text-base font-extrabold text-white font-sans tracking-wide">
+            {machine.name}
+          </h2>
+          {/* Component Type */}
+          <p className="text-xs font-semibold text-slate-300 mt-1 uppercase tracking-wide font-mono">
+            {machine.type.replace(/_/g, ' ').toUpperCase()}
+          </p>
+
+          {/* Quick Info */}
+          <div className="w-full mt-3 pt-3 border-t border-white/5 flex flex-col gap-2 text-left">
+            <div className="flex justify-between items-center text-xs">
+              <span className="text-slate-300 font-semibold">Location</span>
+              <span className="text-[#e8eaed] font-bold font-mono">{machine.location}</span>
+            </div>
+            <div className="flex justify-between items-center text-xs">
+              <span className="text-slate-300 font-semibold">System ID</span>
+              <span className="text-slate-300 font-mono font-bold bg-[#15172c] border border-white/5 px-2 py-0.5 rounded-md text-[11px]">{machine.machine_id}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Risk Assessment Gauge Card */}
+        <div className="bg-[#0d0f20]/90 border border-white/5 shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-2xl p-4 flex flex-col items-center shrink-0">
+          <span className="text-[11px] font-bold tracking-wide text-slate-300 uppercase bg-[#15172c] px-3.5 py-1.5 rounded-full border border-white/5 mb-2">
+            ML Risk Assessment
+          </span>
+          <RiskGauge score={riskScore} machineId={machine.machine_id} />
+        </div>
+
+        {/* Control Desk */}
+        <div className="bg-[#0d0f20]/90 border border-white/5 shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-2xl p-4 flex flex-col gap-3 shrink-0">
+          <h3 className="text-xs font-bold text-white tracking-wide uppercase font-mono">Control Desk</h3>
+          <ControlPanel machineId={machine.machine_id} />
+          <div className="w-full h-px bg-[#1e223b]/60" />
+          <TweakPanel machineId={machine.machine_id} />
+        </div>
+
+      </div>
+
+      {/* Right Column: Live Metrics, 3D Digital Twin simulation, and Telemetry Trend Chart */}
+      <div className="lg:col-span-2 flex flex-col gap-3 min-h-0 h-full overflow-y-auto">
+        
+        {/* Live metric cards */}
+        <div className="shrink-0">
+          <MachineCard dataRef={dataRef} machineId={machine.machine_id} />
+        </div>
+
+        {/* 3D Digital Twin Viewport */}
+        <div className="bg-[#0d0f20]/90 border border-white/5 shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-2xl p-4 relative flex flex-col flex-1 min-h-[220px] overflow-hidden select-none z-0">
+          <div className="absolute top-4 left-4 z-10 bg-[#15172c] border border-white/5 px-3.5 py-1.5 rounded-xl shadow-sm">
+            <span className="text-[11px] font-bold text-white tracking-wide uppercase font-sans">
+              Digital Twin Live Simulation
+            </span>
+          </div>
+          <div className="absolute top-4 right-4 z-10 bg-[#15172c] border border-white/5 px-3.5 py-1.5 rounded-xl shadow-sm">
+            <StatusDot machineId={machine.machine_id} />
           </div>
           <Suspense fallback={
-            <div className="h-full flex items-center justify-center text-[#9aa0a6] text-xs animate-pulse">
+            <div className="h-full flex items-center justify-center text-slate-300 text-xs animate-pulse font-mono">
               Loading 3D Engine...
             </div>
           }>
-            <Scene dataRef={dataRef} machineType={machineType} />
+            <Scene dataRef={dataRef} machineType={machine.type} />
           </Suspense>
         </div>
 
-        {/* Dynamic Telemetry Chart */}
-        <div className="shrink-0">
-          <TelemetryChart data={historyData} height={160} />
+        {/* Telemetry trend chart */}
+        <div className="bg-[#0d0f20]/90 border border-white/5 shadow-[0_20px_50px_rgba(0,0,0,0.4)] rounded-2xl p-4 shrink-0">
+          <TelemetryChart data={historyData} height={140} />
         </div>
+
+        {/* ML Accuracy & AI Logs — inline below chart */}
+        <div className="flex items-center justify-end gap-3 shrink-0">
+          <button 
+            onClick={() => setShowAccuracy(true)}
+            className="bg-[#0d0f20]/90 border border-[#1e223b] backdrop-blur-md text-[#e8eaed] py-2 px-4 rounded-2xl shadow-lg hover:border-[#3b75ff]/50 hover:text-white transition-all flex items-center gap-2 group cursor-pointer"
+          >
+            <span className="text-sm group-hover:scale-110 transition-transform">📊</span>
+            <span className="text-[10px] font-bold uppercase font-mono">ML Accuracy</span>
+          </button>
+          <button 
+            onClick={() => setShowLogs(true)}
+            className="bg-[#0d0f20]/90 border border-[#1e223b] backdrop-blur-md text-[#e8eaed] py-2 px-4 rounded-2xl shadow-lg hover:border-[#3b75ff]/50 hover:text-white transition-all flex items-center gap-2 group cursor-pointer"
+          >
+            <span className="text-sm group-hover:scale-110 transition-transform">🤖</span>
+            <span className="text-[10px] font-bold uppercase font-mono">AI Logs</span>
+          </button>
+        </div>
+
       </div>
 
-      {/* Center: Metrics + Controls */}
-      <div className="flex flex-col gap-3 h-full overflow-y-auto min-h-0 pr-1">
-        {/* Risk gauge */}
-        <div className="glass bg-[#303134] border border-[#3c4043] rounded-2xl p-4 flex flex-col items-center gap-3 shrink-0 shadow-md">
-          <span className="text-[9px] font-bold tracking-wider text-[#9aa0a6] uppercase bg-[#202124] px-2.5 py-1 rounded-full border border-[#3c4043]">
-            ML RISK ASSESSMENT
-          </span>
-          <RiskGauge score={riskScore} machineId={machineId} />
+      {/* Slide-over AI Logs Drawer */}
+      {showLogs && (
+        <div className="fixed inset-0 z-[100] flex justify-end">
+          {/* Backdrop */}
+          <div 
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer animate-fade-up" 
+            onClick={() => setShowLogs(false)} 
+          />
+          {/* Drawer Panel */}
+          <div className="relative w-full max-w-[90vw] md:max-w-md bg-[#0a0b16]/95 border-l border-[#1e223b] h-full shadow-2xl flex flex-col animate-slide-in-right transform">
+            <div className="flex items-center justify-between p-5 border-b border-[#1e223b]">
+              <h2 className="text-[#e8eaed] font-bold tracking-wide flex items-center gap-2">
+                 🤖 AI Diagnostics Log
+              </h2>
+              <button 
+                onClick={() => setShowLogs(false)} 
+                className="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden p-6 flex flex-col min-h-0">
+              <div className="flex-1 flex flex-col min-h-0 bg-[#0d0f20]/50 border border-[#1e223b] rounded-2xl">
+                <AIAlertLog machineId={machine.machine_id} />
+              </div>
+            </div>
+          </div>
         </div>
+      )}
 
-        {/* Live metric cards */}
-        <div className="shrink-0">
-          <MachineCard dataRef={dataRef} machineId={machineId} />
+      {/* Slide-over Accuracy Matrix Drawer */}
+      {showAccuracy && (
+        <div className="fixed inset-0 z-[100] flex justify-end">
+          {/* Backdrop */}
+          <div 
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer animate-fade-up" 
+            onClick={() => setShowAccuracy(false)} 
+          />
+          {/* Drawer Panel */}
+          <div className="relative w-full max-w-[90vw] md:max-w-2xl bg-[#0a0b16]/95 border-l border-[#1e223b] h-full shadow-2xl flex flex-col animate-slide-in-right transform">
+            <div className="flex items-center justify-between p-5 border-b border-[#1e223b]">
+              <h2 className="text-[#e8eaed] font-bold tracking-wide flex items-center gap-2">
+                 📊 Component ML Accuracy
+              </h2>
+              <button 
+                onClick={() => setShowAccuracy(false)} 
+                className="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 flex flex-col min-h-0">
+              <div className="bg-[#0d0f20]/50 border border-[#1e223b] rounded-2xl p-6">
+                <MLAccuracyMatrix machineId={machine.machine_id} />
+              </div>
+            </div>
+          </div>
         </div>
+      )}
 
-        {/* Tweak Panel */}
-        <div className="shrink-0 mt-1">
-          <TweakPanel machineId={machineId} />
-        </div>
-
-        {/* Control Panel */}
-        <div className="shrink-0 mt-1">
-          <ControlPanel machineId={machineId} />
-        </div>
-      </div>
-
-      {/* Right: Alert log */}
-      <div className="flex flex-col h-full min-h-0">
-        <AIAlertLog machineId={machineId} />
-      </div>
-
-      <TweekToast machineId={machineId} />
     </div>
   )
 }
@@ -181,13 +266,13 @@ function MachineStreamConsumer({ machineId, machineType }) {
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 export default function EngineerDashboard() {
   const navigate        = useNavigate()
-  const { token } = useAuthStore()
+  const { token, user } = useAuthStore()
   const activeMachineId = useTelemetryStore((s) => s.activeMachineId)
   const setActiveMachine = useTelemetryStore((s) => s.setActiveMachine)
   const machines         = useTelemetryStore((s) => s.machines)
   const setMachines      = useTelemetryStore((s) => s.setMachines)
   const setFaultTypes    = useTelemetryStore((s) => s.setFaultTypes)
-  const unreadCount      = useAlertStore((s) => s.unreadCount)
+  const [loading, setLoading] = useState(machines.length === 0)
 
   // Auth guard
   useEffect(() => {
@@ -196,68 +281,72 @@ export default function EngineerDashboard() {
 
   // Load machines and fault types on mount
   useEffect(() => {
+    let active = true
+    let timeoutId = null
+
     const loadMeta = async () => {
       try {
         const [mRes, fRes] = await Promise.all([
           machinesAPI.list(),
           machinesAPI.faults(),
         ])
+        if (!active) return
         setMachines(mRes.data)
         setFaultTypes(fRes.data)
-        if (mRes.data.length > 0) setActiveMachine(mRes.data[0].machine_id)
+        setLoading(false)
+        if (mRes.data.length > 0 && !activeMachineId) {
+          setActiveMachine(mRes.data[0].machine_id)
+        }
       } catch (e) {
-        console.error('Failed to load machine metadata:', e)
+        console.error('Failed to load machine metadata, retrying in 2s...', e)
+        if (active) {
+          timeoutId = setTimeout(loadMeta, 2000)
+        }
       }
     }
     loadMeta()
-  }, [setMachines, setFaultTypes, setActiveMachine])
 
-  const activeMachine = machines.find((m) => m.machine_id === activeMachineId)
+    return () => {
+      active = false
+      if (timeoutId) clearTimeout(timeoutId)
+    }
+  }, [setMachines, setFaultTypes, setActiveMachine, activeMachineId])
+
+  const machine = machines.find((m) => m.machine_id === activeMachineId) || machines[0]
 
   return (
     <div className="h-screen overflow-hidden flex flex-col" style={{ background: 'var(--bg-primary)' }}>
       <Header />
 
-      {/* ── Main Content ────────────────────────────────────────────── */}
-      <main className="flex-1 p-3 flex flex-col gap-3 max-w-[1800px] w-full mx-auto min-h-0">
-        {/* Machine selector tabs */}
-        <div className="flex items-center gap-4 flex-wrap bg-slate-900/30 p-3 rounded-2xl border border-slate-800/60 shadow-inner shrink-0">
-          <span className="text-[10px] font-mono font-bold text-slate-500 tracking-widest ml-2">MACHINES:</span>
-          {machines.map((m) => (
-            <MachineTab
-              key={m.machine_id}
-              machine={m}
-              isActive={m.machine_id === activeMachineId}
-              onClick={() => setActiveMachine(m.machine_id)}
-            />
-          ))}
-          {machines.length === 0 && (
-            <span className="text-xs font-mono text-slate-600 animate-pulse">
-              Connecting to backend...
-            </span>
+      {/* Main Content */}
+      <main className="flex-1 px-6 py-3 flex flex-col min-h-0">
+        <div className="w-full flex flex-col h-full gap-3">
+          <button 
+            onClick={() => navigate('/components')}
+            className="flex items-center gap-2 text-slate-300 hover:text-[#8ab4f8] text-[11px] font-bold tracking-wide uppercase transition-colors group w-max shrink-0 cursor-pointer select-none"
+          >
+            <ArrowLeft size={13} className="group-hover:-translate-x-0.5 transition-transform" />
+            BACK TO FLEET
+          </button>
+
+          {loading ? (
+            <div className="flex-1 flex items-center justify-center text-slate-300 text-xs animate-pulse font-mono">
+              Loading component data...
+            </div>
+          ) : !machine ? (
+            <div className="flex-1 flex items-center justify-center text-red-400 font-mono">
+              Component not found.
+            </div>
+          ) : (
+            <>
+              <SimulationView machine={machine} />
+              <TweekToast machineId={machine.machine_id} />
+            </>
           )}
         </div>
-
-        {/* Active machine stream */}
-        {activeMachineId && (
-          <MachineStreamConsumer
-            key={activeMachineId}
-            machineId={activeMachineId}
-            machineType={activeMachine?.type || 'cnc_mill'}
-          />
-        )}
       </main>
-
-      {/* ── Status Footer ───────────────────────────────────────────── */}
-      <footer className="px-6 py-2 border-t border-slate-800/40 flex items-center justify-between">
-        <span className="text-xs font-mono text-slate-700">
-          F.O.R.G.E v1.0 · Phase 1 · SQLite WAL · Isolation Forest
-        </span>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-mono text-slate-700">SSE @ 10 Hz</span>
-          <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-        </div>
-      </footer>
     </div>
   )
 }
+
+

@@ -92,7 +92,7 @@ export default function RiskGauge({ score = 0 }) {
 
       {/* Status badge */}
       <div
-        className={`px-4 py-1.5 rounded-full text-[11px] font-semibold tracking-wider border ${cls}`}
+        className={`px-4 py-1.5 rounded-full text-[11px] font-semibold tracking-wide border ${cls}`}
         style={{
           background: `${color}18`,
           borderColor: `${color}40`,

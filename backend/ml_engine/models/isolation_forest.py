@@ -31,7 +31,7 @@ class ForgeIsolationForest:
     def __init__(
         self,
         n_estimators:    int   = 120,
-        contamination:   float = 0.01,   # Expected anomaly rate (~1% for tight normal boundary)
+        contamination:   float = 0.002,  # Expected anomaly rate (~0.2% for wider normal boundary)
         max_features:    float = 0.85,   # Feature subsampling for diversity
         random_state:    int   = 42,
     ):
@@ -61,8 +61,8 @@ class ForgeIsolationForest:
 
         # Calibrate score range on training data for consistent normalization
         scores = self._model.decision_function(X)
-        self._score_min = float(np.percentile(scores, 1))   # 1st percentile
-        self._score_max = float(np.percentile(scores, 99))  # 99th percentile
+        self._score_min = float(np.percentile(scores, 0.2))  # 0.2nd percentile for robust nominal lower bound
+        self._score_max = float(np.percentile(scores, 99))   # 99th percentile
         self._is_trained = True
 
         logger.info(f"Training complete. Score range: [{self._score_min:.4f}, "

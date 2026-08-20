@@ -69,7 +69,10 @@ def enriched_telemetry_stream(machine_id: str, hz: float = 10.0) -> Generator[st
 
         # --- Step 3: Trigger diagnosis if risk threshold exceeded ---
         if risk_score >= RISK_THRESHOLD_ALERT:
-            maybe_trigger_diagnosis(machine_id, risk_score, packet)
+            from services.correlation_service import check_multi_machine_correlation
+            correlated = check_multi_machine_correlation(machine_id, risk_score, packet)
+            if not correlated:
+                maybe_trigger_diagnosis(machine_id, risk_score, packet)
 
         # --- Step 4: Yield SSE event ---
         sample_count += 1

@@ -25,7 +25,7 @@ function StatusBadge({ machineId }) {
           animation: status === 'connected' || status === 'error' ? 'blink 1.4s ease-in-out infinite' : 'none',
         }}
       />
-      <span className="text-[9px] font-bold tracking-wider uppercase" style={{ color: cfg.color }}>
+      <span className="text-[11px] font-bold tracking-wide uppercase" style={{ color: cfg.color }}>
         {cfg.label}
       </span>
     </div>
@@ -45,7 +45,7 @@ function MachineCard({ m, onClick }) {
   return (
     <div 
       onClick={onClick}
-      className="ripple rounded-2xl p-6 cursor-pointer transition-all duration-300 group relative overflow-hidden flex flex-col h-full bg-[#303134] border border-[#3c4043] hover:border-[#8ab4f8]/50 hover:bg-[#3c4043] shadow-md hover:shadow-lg hover:-translate-y-0.5 select-none"
+      className="ripple rounded-2xl p-6 cursor-pointer transition-all duration-300 group relative flex flex-col h-full glass hover:border-[#8ab4f8]/50 hover:shadow-lg hover:-translate-y-0.5 select-none"
     >
       {/* Decorative Icon */}
       <div className="absolute top-4 right-4 opacity-[0.02] group-hover:opacity-[0.06] group-hover:scale-105 transition-all duration-300 text-[#e8eaed]">
@@ -54,9 +54,9 @@ function MachineCard({ m, onClick }) {
       
       {/* Header */}
       <div className="flex justify-between items-start mb-6 relative z-10 gap-4">
-        <div>
+        <div className="pl-1">
           <h3 className="text-lg font-bold text-[#e8eaed] tracking-tight mb-2 group-hover:text-[#8ab4f8] transition-colors">{m.name}</h3>
-          <span className="text-[9px] font-bold tracking-widest text-[#8ab4f8] bg-[rgba(138,180,248,0.08)] border border-[rgba(138,180,248,0.25)] px-2.5 py-1 rounded-md shadow-inner">
+          <span className="text-[11px] font-bold tracking-wide text-[#8ab4f8] bg-[rgba(138,180,248,0.08)] border border-[rgba(138,180,248,0.25)] px-2.5 py-1 rounded-md shadow-inner block leading-normal w-max">
             {m.type.toUpperCase().replace('_', ' ')}
           </span>
         </div>
@@ -65,22 +65,22 @@ function MachineCard({ m, onClick }) {
       
       {/* Meta info */}
       <div className="flex-1 space-y-3 mb-8 relative z-10 mt-2">
-        <div className="flex flex-col gap-1 p-3.5 rounded-xl bg-[#202124] border border-[#3c4043]">
-          <span className="text-[9px] font-bold text-[#9aa0a6] tracking-wider">LOCATION</span>
+        <div className="flex flex-col gap-1 p-3.5 rounded-xl bg-black/15 border border-white/5 pl-4.5">
+          <span className="text-[11px] font-bold text-slate-300 tracking-wide block leading-normal">LOCATION</span>
           <span className="text-xs font-bold text-[#e8eaed] flex items-center gap-2">
             <span className="w-1 h-3.5 rounded-full bg-[#5f6368]"></span>
             {m.location.replace('â€”', '—')}
           </span>
         </div>
         
-        <div className="flex flex-col gap-1 p-3.5 rounded-xl bg-[#202124] border border-[#3c4043]">
-          <span className="text-[9px] font-bold text-[#9aa0a6] tracking-wider">MACHINE ID</span>
-          <span className="text-xs font-mono font-semibold text-[#9aa0a6]">{m.machine_id}</span>
+        <div className="flex flex-col gap-1 p-3.5 rounded-xl bg-black/15 border border-white/5 pl-4.5">
+          <span className="text-[11px] font-bold text-slate-300 tracking-wide block leading-normal">MACHINE ID</span>
+          <span className="text-xs font-mono font-semibold text-slate-300">{m.machine_id}</span>
         </div>
       </div>
 
       {/* Footer / CTA */}
-      <div className="pt-4 border-t border-[#3c4043] flex items-center justify-between relative z-10">
+      <div className="pt-4 border-t border-white/5 flex items-center justify-between relative z-10 pl-1.5">
         <div className="flex items-center gap-2">
           {isDanger || isHigh ? <AlertTriangle size={15} style={{ color: severityColor }} className={isDanger ? 'animate-pulse' : ''} /> : 
            isMedium ? <ActivitySquare size={15} style={{ color: severityColor }} /> : 
@@ -89,7 +89,7 @@ function MachineCard({ m, onClick }) {
             RISK: {riskScore.toFixed(1)}%
           </span>
         </div>
-        <div className="flex items-center text-xs font-bold tracking-wider text-[#8ab4f8] group-hover:text-[#8ab4f8]/80 transition-colors">
+        <div className="flex items-center text-xs font-bold tracking-wide text-[#8ab4f8] group-hover:text-[#8ab4f8]/80 transition-colors">
           SIMULATE <ArrowRight size={13} className="ml-1 group-hover:translate-x-1 transition-transform" />
         </div>
       </div>
@@ -108,15 +108,27 @@ export default function ComponentsDashboard() {
   }, [token, navigate])
 
   useEffect(() => {
+    let active = true
+    let timeoutId = null
+
     const loadMeta = async () => {
       try {
         const mRes = await machinesAPI.list()
+        if (!active) return
         setMachines(mRes.data)
       } catch (e) {
-        console.error('Failed to load machine metadata:', e)
+        console.error('Failed to load machine metadata, retrying in 2s...', e)
+        if (active) {
+          timeoutId = setTimeout(loadMeta, 2000)
+        }
       }
     }
     loadMeta()
+
+    return () => {
+      active = false
+      if (timeoutId) clearTimeout(timeoutId)
+    }
   }, [setMachines])
 
   return (
@@ -134,10 +146,10 @@ export default function ComponentsDashboard() {
           <div className="mb-10 animate-fade-up">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[rgba(138,180,248,0.08)] border border-[rgba(138,180,248,0.25)] mb-4 shadow-sm">
               <span className="w-1.5 h-1.5 rounded-full bg-[#8ab4f8] animate-pulse" />
-              <span className="text-[9px] font-bold text-[#8ab4f8] tracking-wider uppercase">LIVE FLEET MONITORING</span>
+              <span className="text-[11px] font-bold text-[#8ab4f8] tracking-wide uppercase">LIVE FLEET MONITORING</span>
             </div>
             <h2 className="text-3xl font-black text-[#e8eaed] tracking-tight mb-3">Active Machine Fleet</h2>
-            <p className="text-[#9aa0a6] max-w-2xl text-sm leading-relaxed font-medium">
+            <p className="text-slate-300 max-w-2xl text-sm leading-relaxed font-medium">
               Select a machine component below to initialize its real-time 3D digital twin. 
               The system actively monitors telemetry and applies isolated anomaly detection to localized parts.
             </p>
@@ -158,7 +170,7 @@ export default function ComponentsDashboard() {
           {machines.length === 0 && (
             <div className="flex flex-col items-center justify-center py-32 animate-fade-up">
               <div className="w-12 h-12 border-4 border-[rgba(138,180,248,0.15)] border-t-[#8ab4f8] rounded-full animate-spin mb-6" />
-              <div className="text-[#8ab4f8] font-bold tracking-wider text-xs uppercase">
+              <div className="text-[#8ab4f8] font-bold tracking-wide text-xs uppercase">
                 INITIALIZING FLEET CONNECTIVITY...
               </div>
             </div>

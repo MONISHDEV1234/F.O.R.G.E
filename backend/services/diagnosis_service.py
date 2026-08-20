@@ -179,7 +179,7 @@ def get_recent_alerts(machine_id: str | None = None, limit: int = 50) -> list[di
     """Fetch recent alerts from the database for the API."""
     if machine_id:
         rows = db.fetchall(
-            "SELECT * FROM alerts WHERE machine_id = ? ORDER BY timestamp DESC LIMIT ?",
+            "SELECT * FROM alerts WHERE machine_id = ? OR machine_id = 'facility_wide' ORDER BY timestamp DESC LIMIT ?",
             (machine_id, limit),
         )
     else:

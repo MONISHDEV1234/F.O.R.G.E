@@ -41,6 +41,7 @@ export const machinesAPI = {
   clearFault:   (machineId)  => api.post(`/api/control/${machineId}/clear-fault`),
   tweakProfile: (id, tweaks) => api.put(`/api/control/${id}/tweak`, tweaks),
   retrain:      (machineId)  => api.post(`/api/control/${machineId}/retrain`),
+  history:      (machineId, limit = 600, duration_s = 300, resolution = 1) => api.get(`/api/telemetry/${machineId}/history`, { params: { limit, duration_s, resolution } }),
 }
 
 export const alertsAPI = {
@@ -50,6 +51,20 @@ export const alertsAPI = {
 
 export const healthAPI = {
   check: () => api.get('/api/health'),
+}
+
+export const adminAPI = {
+  users: {
+    list:   ()                 => api.get('/api/admin/users'),
+    create: (user)             => api.post('/api/admin/users', user),
+    update: (userId, updates)  => api.put(`/api/admin/users/${userId}`, updates),
+    delete: (userId)           => api.delete(`/api/admin/users/${userId}`),
+  },
+  machines: {
+    create: (machine)          => api.post('/api/admin/machines', machine),
+    delete: (machineId)        => api.delete(`/api/admin/machines/${machineId}`),
+  },
+  mlMetrics: ()                => api.get('/api/admin/ml-metrics'),
 }
 
 export default api

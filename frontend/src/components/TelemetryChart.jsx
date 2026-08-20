@@ -21,7 +21,7 @@ export default function TelemetryChart({ data = [], height = 300 }) {
         className="glass rounded-xl p-6 flex items-center justify-center"
         style={{ height }}
       >
-        <div className="text-center text-slate-500 text-sm font-mono">
+        <div className="text-center text-slate-300 text-sm font-mono">
           <p>◦ Waiting for telemetry data...</p>
         </div>
       </div>
@@ -39,7 +39,7 @@ export default function TelemetryChart({ data = [], height = 300 }) {
   return (
     <div className="glass rounded-xl p-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b border-[rgba(255,255,255,0.05)] pb-3">
-        <div className="text-[10px] font-bold tracking-widest text-cyan-400 font-mono flex items-center gap-1.5 uppercase select-none">
+        <div className="text-[11px] font-bold tracking-wide text-cyan-400 font-mono flex items-center gap-1.5 uppercase select-none">
           <span>📊</span> Telemetry History (30s)
         </div>
         
@@ -51,10 +51,10 @@ export default function TelemetryChart({ data = [], height = 300 }) {
               <button
                 key={m.id}
                 onClick={() => setSelectedMetric(m.id)}
-                className={`ripple px-3 py-1 rounded-lg text-[9px] font-bold font-mono tracking-wider transition-all duration-200 cursor-pointer uppercase select-none ${
+                className={`ripple px-3 py-1 rounded-lg text-[11px] font-bold font-mono tracking-wide transition-all duration-200 cursor-pointer uppercase select-none ${
                   active 
                     ? 'bg-[rgba(255,255,255,0.05)] shadow-sm'
-                    : 'text-[#9aa0a6] hover:text-[#e8eaed] bg-transparent border-transparent'
+                    : 'text-slate-300 hover:text-[#e8eaed] bg-transparent border-transparent'
                 }`}
                 style={{
                   color: active ? m.colorVar : undefined,

@@ -33,7 +33,7 @@ def get_hust_normal_rms_mean(mat_files):
             pass
     return np.mean(rms_list) if rms_list else 0.21
 
-def extract_features(signal, window_size=5120, profile=None, raw_vib_mean=0.21):
+def extract_features(signal, window_size=5120, profile=None, raw_vib_mean=0.21, t_offset=0.0):
     """
     Extracts time-domain features from a raw vibration signal.
     HUST bearing dataset has a sample rate of 51,200 Hz.
@@ -52,8 +52,8 @@ def extract_features(signal, window_size=5120, profile=None, raw_vib_mean=0.21):
         rms = np.sqrt(np.mean(window**2))
         
         if profile:
-            # Calculate time t for this window (10Hz simulated interval)
-            t = i * 0.1
+            # Time t flows continuously within this block starting at t_offset
+            t = t_offset + i * 0.1
             from simulator.physics_math import synthesize_sensor, harmonic_oscillation
             
             # Synthesize RPM, Temperature, and Current using the exact physics core
@@ -88,51 +88,74 @@ def extract_features(signal, window_size=5120, profile=None, raw_vib_mean=0.21):
         
     return np.array(features)
 
-def load_hust_data(is_anomaly_detection=True, profile=None, limit_files=5):
+def load_hust_data(is_anomaly_detection=True, profile=None, limit_files=15):
     """
-    Loads the HUST bearing dataset.
+    Loads the HUST bearing dataset as a list of feature blocks.
     For Anomaly Detection (Isolation Forest), we only need the Normal bearing data for training.
-    Normal files in bearing datasets usually have 'Normal' or 'N' in the filename.
     """
     if not os.path.exists(DATASET_DIR) or not os.listdir(DATASET_DIR):
         logger.warning(f"HUST Bearing dataset not found at {DATASET_DIR}.")
-        logger.warning("Please download the dataset from https://data.mendeley.com/datasets/cbv7jyx4p9/3")
-        logger.warning("and extract the .mat files into the backend/data/HUST_bearing/ folder.")
         logger.warning("Using fallback simulated normal data for training...")
         return _generate_fallback_data(profile)
 
-    all_features = []
-    
     # Read all .mat files in the directory
     mat_files = glob.glob(os.path.join(DATASET_DIR, "*.mat"))
     if not mat_files:
         logger.warning("No .mat files found in the dataset directory. Using fallback data...")
         return _generate_fallback_data(profile)
         
-    logger.info(f"Found {len(mat_files)} .mat files. Calibrating vibration baseline...")
-    raw_vib_mean = get_hust_normal_rms_mean(mat_files)
-    logger.info(f"Calibrated HUST normal vibration RMS mean: {raw_vib_mean:.4f}")
-    
-    # Process files
-    processed_count = 0
+    # Filter normal files
+    normal_files = []
     for file_path in mat_files:
         filename = os.path.basename(file_path).lower()
-        
-        # If we are doing anomaly detection, we only train on Normal data.
         if is_anomaly_detection and not (filename.startswith('n') or 'normal' in filename or 'baseline' in filename):
             continue
-            
+        normal_files.append(file_path)
+        
+    if not normal_files:
+        logger.warning("No normal files found in the dataset. Using fallback...")
+        return _generate_fallback_data(profile)
+        
+    # Sort files to ensure deterministic ordering
+    normal_files.sort()
+    
+    # Apply limit
+    if limit_files and len(normal_files) > limit_files:
+        normal_files = normal_files[:limit_files]
+        
+    num_blocks = len(normal_files)
+    logger.info(f"Found {num_blocks} normal .mat files. Calibrating vibration baseline...")
+    raw_vib_mean = get_hust_normal_rms_mean(normal_files)
+    logger.info(f"Calibrated HUST normal vibration RMS mean: {raw_vib_mean:.4f}")
+    
+    # Calculate max drift time to span the entire temperature drift envelope
+    max_drift_time = 0.0
+    if profile and "temperature" in profile:
+        temp_cfg = profile["temperature"]
+        max_temp = temp_cfg.get("max", 95.0)
+        base_temp = temp_cfg.get("baseline", 65.0)
+        drift_rate = temp_cfg.get("drift_rate", 0.0)
+        if drift_rate > 0.0:
+            max_drift_time = (max_temp - base_temp) / drift_rate
+
+    all_features = []
+    processed_count = 0
+    for file_path in normal_files:
+        filename = os.path.basename(file_path).lower()
         try:
+            # Map this file's index to a time offset to cover the drift range
+            if num_blocks > 1:
+                t_offset = (processed_count / (num_blocks - 1)) * max_drift_time
+            else:
+                t_offset = 0.0
+                
             mat_data = sio.loadmat(file_path)
             signal_key = next(key for key in mat_data.keys() if not key.startswith('__'))
             signal = mat_data[signal_key]
             
-            file_features = extract_features(signal, profile=profile, raw_vib_mean=raw_vib_mean)
+            file_features = extract_features(signal, profile=profile, raw_vib_mean=raw_vib_mean, t_offset=t_offset)
             all_features.append(file_features)
             processed_count += 1
-            if limit_files and processed_count >= limit_files:
-                logger.info(f"Reached file processing limit ({limit_files}). Halting loader for speed.")
-                break
         except Exception as e:
             logger.error(f"Error processing {filename}: {e}")
             
@@ -140,30 +163,49 @@ def load_hust_data(is_anomaly_detection=True, profile=None, limit_files=5):
         logger.warning("Could not extract any normal data from the dataset. Using fallback...")
         return _generate_fallback_data(profile)
         
-    X = np.vstack(all_features)
-    logger.info(f"Dataset loaded successfully. Extracted {X.shape[0]} normal samples scaled to profile.")
-    return X
+    logger.info(f"Dataset loaded successfully. Extracted {len(all_features)} blocks scaled to profile.")
+    return all_features
 
 def _generate_fallback_data(profile=None):
     """Generates synthetic normal telemetry if the real dataset is missing, scaled to profile."""
-    features = []
+    if not profile:
+        # Default minimal profile fallback
+        profile = {
+            "rpm": {"baseline": 3000, "min": 2000, "max": 4000, "noise_std": 10.0, "oscillation_amplitude": 50, "oscillation_frequency": 0.08},
+            "temperature": {"baseline": 60.0, "min": 40.0, "max": 90.0, "noise_std": 0.3, "oscillation_amplitude": 1.5, "oscillation_frequency": 0.01, "drift_rate": 0.0004},
+            "vibration": {"baseline": 0.75, "min": 0.1, "max": 4.0, "noise_std": 0.04, "oscillation_amplitude": 0.1, "oscillation_frequency": 0.15},
+            "current": {"baseline": 11.0, "min": 8.0, "max": 18.0, "noise_std": 0.12, "oscillation_amplitude": 0.5, "oscillation_frequency": 0.05}
+        }
     
-    rpm_base = profile["rpm"]["baseline"] if profile else 3000
-    rpm_noise = profile["rpm"]["noise_std"] if profile else 50
-    
-    temp_base = profile["temperature"]["baseline"] if profile else 45
-    temp_noise = profile["temperature"]["noise_std"] if profile else 2
-    
-    vib_base = profile["vibration"]["baseline"] if profile else 1.2
-    vib_noise = profile["vibration"]["noise_std"] if profile else 0.2
-    
-    curr_base = profile["current"]["baseline"] if profile else 6.5
-    curr_noise = profile["current"]["noise_std"] if profile else 0.4
-    
-    for _ in range(1000):
-        rpm = np.random.normal(rpm_base, rpm_noise)
-        temp = np.random.normal(temp_base, temp_noise)
-        vib = np.random.normal(vib_base, vib_noise)
-        curr = np.random.normal(curr_base, curr_noise)
-        features.append([rpm, temp, vib, curr])
-    return np.array(features)
+    # Calculate max drift time
+    max_drift_time = 0.0
+    if "temperature" in profile:
+        temp_cfg = profile["temperature"]
+        max_temp = temp_cfg.get("max", 95.0)
+        base_temp = temp_cfg.get("baseline", 65.0)
+        drift_rate = temp_cfg.get("drift_rate", 0.0)
+        if drift_rate > 0.0:
+            max_drift_time = (max_temp - base_temp) / drift_rate
+
+    from simulator.physics_math import generate_normal_reading
+    blocks = []
+    num_blocks = 15
+    # Generate 15 blocks of 100 samples (1500 total) at different time offsets to cover drift
+    for b in range(num_blocks):
+        block_features = []
+        if num_blocks > 1:
+            t_offset = (b / (num_blocks - 1)) * max_drift_time
+        else:
+            t_offset = 0.0
+            
+        for step in range(100):
+            t = t_offset + step * 0.1
+            reading = generate_normal_reading(t, profile)
+            block_features.append([
+                reading["rpm"],
+                reading["temperature"],
+                reading["vibration"],
+                reading["current"]
+            ])
+        blocks.append(np.array(block_features))
+    return blocks

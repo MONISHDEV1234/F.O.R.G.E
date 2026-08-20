@@ -65,9 +65,9 @@ class RollingFeatureExtractor:
             val = float(telemetry.get(key, 0.0))
             self._windows[key].append(val)
 
-        # Check if we have enough data
+        # Check if we have enough data (wait for full window to prevent transient anomalies on startup/reset)
         min_samples = min(len(self._windows[k]) for k in SENSOR_KEYS)
-        if min_samples < max(5, self.window_size // 4):
+        if min_samples < self.window_size:
             return None   # Not enough history yet
 
         features = []
@@ -100,7 +100,7 @@ class RollingFeatureExtractor:
 
     def is_ready(self) -> bool:
         """Returns True if the window has enough data to produce features."""
-        return all(len(self._windows[k]) >= max(5, self.window_size // 4)
+        return all(len(self._windows[k]) >= self.window_size
                    for k in SENSOR_KEYS)
 
     def sample_count(self) -> int:

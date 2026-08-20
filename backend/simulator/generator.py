@@ -28,6 +28,12 @@ def update_live_profile(machine_id: str, new_profile: dict):
         _active_profiles[machine_id].update(new_profile)
         logger.info(f"Live profile updated for '{machine_id}'.")
 
+def remove_live_profile(machine_id: str):
+    """Dynamically remove a machine from the active simulator/fault registries."""
+    _active_profiles.pop(machine_id, None)
+    _fault_injectors.pop(machine_id, None)
+    logger.info(f"Live profile and fault injector removed for '{machine_id}'.")
+
 def _load_profile(profile_filename: str) -> dict:
     """Load a machine profile JSON from the profiles/ directory."""
     profiles_dir = Path(__file__).parent / "profiles"

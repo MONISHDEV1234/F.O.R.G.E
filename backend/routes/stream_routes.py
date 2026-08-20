@@ -9,16 +9,41 @@ its own independent generator instance.
 
 import os
 import logging
-from flask import Blueprint, Response, jsonify, stream_with_context
+from flask import Blueprint, Response, jsonify, stream_with_context, request
 from services.telemetry_service import enriched_telemetry_stream
 from ml_engine.inference import is_machine_ready
 from simulator.generator import get_all_profiles
+from database.queries import fetch_telemetry_history
 
 logger = logging.getLogger("forge.routes.stream")
 
 stream_bp = Blueprint("stream", __name__, url_prefix="/api")
 
 STREAM_HZ = float(os.getenv("STREAM_HZ", "10"))
+
+@stream_bp.get("/telemetry/<machine_id>/history")
+def telemetry_history(machine_id: str):
+    valid_machines = {p["machine_id"] for p in get_all_profiles()}
+
+    if machine_id not in valid_machines:
+        return jsonify({
+            "error": f"Unknown machine_id '{machine_id}'."
+        }), 404
+
+    # Read query params
+    limit = min(int(request.args.get("limit", 600)), 3000)
+    duration_s = min(int(request.args.get("duration_s", 300)), 7200) # Max 2 hours
+    resolution = max(1, int(request.args.get("resolution", 1)))
+
+    try:
+        data = fetch_telemetry_history(machine_id, limit=limit, duration_s=duration_s)
+        # Apply resolution (downsampling)
+        if resolution > 1:
+            data = data[::resolution]
+        return jsonify(data), 200
+    except Exception as e:
+        logger.error(f"Failed to fetch telemetry history for {machine_id}: {e}", exc_info=True)
+        return jsonify({"error": "Internal server error."}), 500
 
 @stream_bp.get("/stream/<machine_id>")
 def stream(machine_id: str):

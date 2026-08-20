@@ -35,7 +35,7 @@ from routes.auth_routes    import auth_bp
 from routes.stream_routes  import stream_bp
 from routes.control_routes import control_bp
 from routes.alert_routes   import alert_bp
-
+from routes.admin_routes   import admin_bp
 
 from simulator.generator import get_all_profiles
 
@@ -84,6 +84,7 @@ def create_app() -> Flask:
     app.register_blueprint(stream_bp)
     app.register_blueprint(control_bp)
     app.register_blueprint(alert_bp)
+    app.register_blueprint(admin_bp)
 
     @app.get("/api/health")
     def health():

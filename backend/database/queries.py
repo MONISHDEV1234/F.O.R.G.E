@@ -103,6 +103,34 @@ def fetch_all_telemetry_for_machine(machine_id: str, limit: int = 100) -> List[d
     return [dict(row) for row in rows]
 
 
+def fetch_telemetry_history(machine_id: str, limit: int = 600, duration_s: int = 300) -> List[dict]:
+    """
+    Fetch the most recent telemetry records for a machine in ascending order.
+    
+    Args:
+        machine_id: The machine identifier.
+        limit: Maximum number of records to return.
+        duration_s: Look back duration in seconds.
+    
+    Returns:
+        List of telemetry dictionaries, ordered by timestamp ASC.
+    """
+    cutoff_time = time.time() - duration_s
+    rows = db.fetchall(
+        """
+        SELECT * FROM (
+            SELECT id, machine_id, timestamp, rpm, temperature, vibration, current, risk_score, fault_active
+            FROM telemetry
+            WHERE machine_id = ? AND timestamp >= ?
+            ORDER BY timestamp DESC
+            LIMIT ?
+        ) ORDER BY timestamp ASC
+        """,
+        (machine_id, cutoff_time, limit)
+    )
+    return [dict(row) for row in rows]
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # ALERT QUERIES
 # ──────────────────────────────────────────────────────────────────────────────
@@ -286,3 +314,42 @@ def log_audit(user_id: int, action: str, details: Optional[str] = None) -> int:
     )
     logger.debug(f"Audit: user {user_id} → {action}")
     return cursor.lastrowid
+
+
+def fetch_all_users() -> List[dict]:
+    """Fetch all users from the database, omitting password hashes."""
+    rows = db.fetchall("SELECT id, username, role, created_at FROM users ORDER BY username ASC")
+    return [dict(row) for row in rows]
+
+
+def create_user(username: str, password_hash: str, role: str) -> int:
+    """Create a new user and return the user ID."""
+    cursor = db.execute(
+        "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+        (username, password_hash, role),
+        commit=True
+    )
+    return cursor.lastrowid
+
+
+def delete_user_by_id(user_id: int) -> bool:
+    """Delete a user by ID."""
+    db.execute("DELETE FROM users WHERE id = ?", (user_id,), commit=True)
+    return True
+
+
+def update_user_role_and_password(user_id: int, role: str, password_hash: Optional[str] = None) -> bool:
+    """Update a user's role and optionally password hash."""
+    if password_hash:
+        db.execute(
+            "UPDATE users SET role = ?, password_hash = ? WHERE id = ?",
+            (role, password_hash, user_id),
+            commit=True
+        )
+    else:
+        db.execute(
+            "UPDATE users SET role = ? WHERE id = ?",
+            (role, user_id),
+            commit=True
+        )
+    return True

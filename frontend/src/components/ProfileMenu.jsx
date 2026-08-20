@@ -63,7 +63,7 @@ export default function ProfileMenu({ variant = 'avatar' }) {
                 <User size={28} />
               </div>
               <span className="text-base font-bold text-[#e8eaed] tracking-wide">{user?.username || 'Operator'}</span>
-              <span className="text-[9px] font-mono text-[#81c995] uppercase mt-1 tracking-widest font-bold bg-[rgba(129,201,149,0.08)] border border-[rgba(129,201,149,0.2)] px-2 py-0.5 rounded-md">
+              <span className="text-[11px] font-mono text-[#81c995] uppercase mt-1 tracking-wide font-bold bg-[rgba(129,201,149,0.08)] border border-[rgba(129,201,149,0.2)] px-2 py-0.5 rounded-md">
                 {user?.role || 'OPERATOR'}
               </span>
             </div>
@@ -73,7 +73,7 @@ export default function ProfileMenu({ variant = 'avatar' }) {
 
           {/* Machine Statuses */}
           <div className="p-4 flex flex-col">
-            <div className="text-[10px] font-bold text-[#9aa0a6] uppercase mb-2.5 tracking-wider ml-1">
+            <div className="text-[11px] font-bold text-slate-300 uppercase mb-2.5 tracking-wide ml-1">
               Active Fleet Nodes
             </div>
             <div className="flex flex-col gap-1 max-h-48 overflow-y-auto pr-1">
@@ -89,13 +89,13 @@ export default function ProfileMenu({ variant = 'avatar' }) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <span className="text-xs font-bold text-[#e8eaed] truncate block">{m.name}</span>
-                      <span className="text-[9px] text-[#9aa0a6] uppercase tracking-wider block mt-0.5">{status}</span>
+                      <span className="text-[11px] text-slate-300 uppercase tracking-wide block mt-0.5">{status}</span>
                     </div>
                   </button>
                 )
               })}
               {machines.length === 0 && (
-                 <div className="text-xs text-[#9aa0a6] py-2 ml-1 flex items-center gap-2">
+                 <div className="text-xs text-slate-300 py-2 ml-1 flex items-center gap-2">
                    <ShieldAlert size={12} /> No active connections
                  </div>
               )}
@@ -107,14 +107,14 @@ export default function ProfileMenu({ variant = 'avatar' }) {
           {/* Footer Actions */}
           <div className="p-2 flex flex-col gap-0.5">
              <button className="ripple w-full flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-[#3c4043] text-left transition-all cursor-pointer">
-                <Settings size={14} className="text-[#9aa0a6]" />
+                <Settings size={14} className="text-slate-300" />
                 <span className="text-xs text-[#e8eaed]">Preferences</span>
              </button>
              <button
               onClick={() => { logout(); navigate('/login') }}
               className="ripple w-full flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-[#3c4043] text-left transition-all group cursor-pointer"
              >
-                <LogOut size={14} className="text-[#9aa0a6] group-hover:text-[#ee675c] transition-colors" />
+                <LogOut size={14} className="text-slate-300 group-hover:text-[#ee675c] transition-colors" />
                 <span className="text-xs text-[#e8eaed] group-hover:text-[#ee675c] transition-colors">Sign out</span>
              </button>
           </div>
