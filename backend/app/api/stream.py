@@ -40,36 +40,42 @@ _replay_gen: int = 0
 _spindle_fitted: bool = False
 
 
-def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str], dict]:
+def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str], dict, np.ndarray | None]:
     if not _NPZ_PATH.exists():
         raise FileNotFoundError(f"Processed HUST NPZ not found at {_NPZ_PATH}")
     d = np.load(str(_NPZ_PATH), allow_pickle=True)
     meta = d["metadata"][0]
     feat_names = list(meta["feature_names"])
+    real_wf: np.ndarray | None = None
+    if "sample_waveforms" in d.files and "waveform_files" in d.files:
+        wf_files = list(d["waveform_files"])
+        if file_name in wf_files:
+            real_wf = d["sample_waveforms"][wf_files.index(file_name)]
+
     for entry in meta["file_registry"]:
         if entry["source_file"] == file_name:
             lbl = entry["fault_type"]
             X = d[f"X_{lbl}"][entry["class_row_start"] : entry["class_row_end"]]
-            return X, feat_names, entry
+            return X, feat_names, entry, real_wf
     raise FileNotFoundError(f"{file_name} not found in {_NPZ_PATH}")
 
 
-def _window_evidence(row: np.ndarray, feat_names: list[str], entry: dict, preset: str) -> dict:
-    """Build compact FFT band summary + reconstructed 48-sample waveform for live UI evidence."""
+def _window_evidence(
+    row: np.ndarray,
+    feat_names: list[str],
+    entry: dict,
+    preset: str,
+    real_wf: np.ndarray | None,
+) -> dict:
+    """Build computed 5-band FFT features + real recorded 51.2 kHz waveform excerpt."""
     band_labels = ["0-1k", "1-3k", "3-6k", "6-10k", "10-25.6k"]
     fft_vals = [float(row[feat_names.index(f"fft_band_{i}_{b}Hz")]) for i, b in enumerate(
         ["0-1000", "1000-3000", "3000-6000", "6000-10000", "10000-25600"]
     )]
-    rms = float(row[feat_names.index("rms")])
-    # Deterministic multi-harmonic waveform scaled to RMS and band energies
-    freqs = [1.0, 2.5, 5.0, 8.5, 13.0]
-    tot_e = sum(fft_vals) + 1e-12
-    weights = [math.sqrt(v / tot_e) for v in fft_vals]
-    waveform = []
-    for k in range(48):
-        t = k / 48.0
-        val = rms * sum(w * math.sin(2.0 * math.pi * f * t) for w, f in zip(weights, freqs))
-        waveform.append({"i": k, "v": round(val, 4)})
+    if real_wf is not None and len(real_wf) >= 128:
+        waveform = [{"i": k, "v": round(float(real_wf[k]), 4)} for k in range(128)]
+    else:
+        waveform = []
 
     return {
         "active": True,
@@ -133,18 +139,18 @@ def _run_preset_worker(machine_id: str, target_file: str, preset_label: str, gen
         _replay_ts = max(_replay_ts, time.time())
 
         if not _spindle_fitted:
-            X1, feat_names, _ = _load_hust_windows("N600.mat")
-            X2, _, _ = _load_hust_windows("N602.mat")
+            X1, feat_names, _, _ = _load_hust_windows("N600.mat")
+            X2, _, _, _ = _load_hust_windows("N602.mat")
             X_base = np.concatenate([X1, X2], axis=0)
             baseline_engine.fit_hust_spindle(machine_id, X_base, feat_names)
             _spindle_fitted = True
 
-        X_tgt, feat_names, entry = _load_hust_windows(target_file)
+        X_tgt, feat_names, entry, real_wf = _load_hust_windows(target_file)
         for row in X_tgt:
             if gen != _replay_gen:
                 return
             _replay_ts += 0.05
-            meta = _window_evidence(row, feat_names, entry, preset_label)
+            meta = _window_evidence(row, feat_names, entry, preset_label, real_wf)
             baseline_engine.score_hust_spindle_window(machine_id, _replay_ts, row, feat_names, meta)
             time.sleep(0.025)
 
@@ -163,7 +169,7 @@ def trigger_replay_file(file_name: str) -> dict:
             detail=f"{file_name} is part of the training baseline and cannot be replayed as test data",
         )
     try:
-        _, _, entry = _load_hust_windows(file_name)
+        _, _, entry, _ = _load_hust_windows(file_name)
     except FileNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown HUST file: {file_name}")
 

@@ -263,10 +263,16 @@ def process(raw_dir: Path, out_path: Path, verbose: bool = True) -> None:
     class_data: dict[str, list[np.ndarray]] = {v: [] for v in LABEL_MAP.values()}
     class_row_cursor: dict[str, int] = {v: 0 for v in LABEL_MAP.values()}
     file_registry: list[dict] = []
+    sample_waveforms: list[np.ndarray] = []
+    waveform_files: list[str] = []
 
     for f, prefix, bearing_code, load_code in parsed_files:
         label = LABEL_MAP[prefix]
         matrix, file_meta = mat_to_features(f)
+        mat = scipy.io.loadmat(str(f))
+        vib_first = mat["data"].ravel()[:SEGMENT_SAMPLES].astype(np.float32)
+        sample_waveforms.append(vib_first)
+        waveform_files.append(f.name)
         start_row = class_row_cursor[label]
         end_row = start_row + matrix.shape[0]
         class_row_cursor[label] = end_row
@@ -306,6 +312,8 @@ def process(raw_dir: Path, out_path: Path, verbose: bool = True) -> None:
     save_dict: dict[str, object] = {
         f"X_{label}": arr for label, arr in class_matrices.items()
     }
+    save_dict["sample_waveforms"] = np.stack(sample_waveforms, axis=0)
+    save_dict["waveform_files"] = np.array(waveform_files)
     metadata = {
         "source": (
             "HUST bearing: a practical dataset for ball bearing fault diagnosis "

@@ -233,7 +233,7 @@ class TestHustNpz:
     def test_feature_dimension(self, npz):
         n_feat = len(FEATURE_NAMES)
         for key in npz.files:
-            if key == "metadata":
+            if not key.startswith("X_"):
                 continue
             arr = npz[key]
             assert arr.ndim == 2, f"{key} is not 2-D"
@@ -243,16 +243,22 @@ class TestHustNpz:
 
     def test_dtype_float32(self, npz):
         for key in npz.files:
-            if key == "metadata":
+            if not key.startswith("X_") and key != "sample_waveforms":
                 continue
             assert npz[key].dtype == np.float32, f"{key} dtype={npz[key].dtype}"
 
     def test_no_nan_inf(self, npz):
         for key in npz.files:
-            if key == "metadata":
+            if not key.startswith("X_") and key != "sample_waveforms":
                 continue
             arr = npz[key]
             assert np.isfinite(arr).all(), f"NaN/inf in {key}"
+
+    def test_sample_waveforms_present(self, npz):
+        assert "sample_waveforms" in npz.files
+        assert "waveform_files" in npz.files
+        assert npz["sample_waveforms"].shape == (99, 5120)
+        assert len(npz["waveform_files"]) == 99
 
     def test_metadata_fields(self, npz):
         meta = npz["metadata"].item()

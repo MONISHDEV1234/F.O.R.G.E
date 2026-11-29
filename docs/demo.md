@@ -24,11 +24,12 @@ Open `http://localhost:5173` in the browser.
      - Explicit UI note: *"Parts other than the HUST-driven spindle bearing use simulated data."*
 
 3. **Real HUST 6206 Replay Presets (1:30–2:30):**
-   - In the **HUST 6206 Replay Presets** bar (`baseline 0/200 W → replay 400 W`):
-     1. Click **Nominal** (`N604.mat`) → machine switches to `hust_6206_replay` (`data source: replay`, `SSE live`), `risk_ema` stays low (`median 18.47`, `0` persistence alarms).
-     2. Click **Inner** (`I604.mat`) → bearing pulses red (`NAMUR F`, `risk_ema` median `99.55`), attribution shifts to `env_band_1_100-300Hz` / `env_band_2_300-800Hz`.
-     3. Click **Outer** (`O604.mat`) → `NAMUR F`, `risk_ema` median `96.16`, template explanation reads *"High-frequency vibration deviating from baseline; inspect bearing housing"* (never claims a confirmed fault type).
-     4. Click **Ball** (`B604.mat`) → `NAMUR F`, `risk_ema` median `99.61`, attribution shifts to `env_band_2_300-800Hz`.
+   - Click **Start Demo** (or individual presets in **HUST 6206 Replay Presets**; baseline `N600 + N602` at 0/200 W → replay at 400 W on `cnc_mill_01/spindle` while the other 5 parts stay simulated):
+     1. **Nominal** (`N604.mat`) → `spindle` stays green (`NAMUR N`, `risk_ema` median `18.47`).
+     2. **Inner** (`I604.mat`) → `spindle` pulses red (`NAMUR F`, `risk_ema` median `99.55`), attribution shifts to `env_band_1_100-300Hz` / `env_band_2_300-800Hz`.
+     3. **Outer** (`O604.mat`) → `spindle` pulses red (`NAMUR F`, `risk_ema` median `96.16`), template explanation reads *"High-frequency vibration deviating from baseline; inspect bearing housing"* (never claims a confirmed fault type).
+     4. **Ball** (`B604.mat`) → `spindle` pulses red (`NAMUR F`, `risk_ema` median `99.61`), attribution shifts to `env_band_2_300-800Hz`.
+   - Point out the live **HUST bearing vibration (replayed real data)** panel (128-sample excerpt from the file's real recorded 5,120-sample window stored in `hust_features.npz`) and the **FFT Band Energy Spectrum (Hz) — Computed Features** bars.
 
 4. **History Page (`/history`, 2:30–3:00):**
    - Click **History** in the top nav to show persisted NAMUR `O`/`F` alert records with timestamps, top deviating feature, and template explanations.
