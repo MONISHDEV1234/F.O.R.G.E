@@ -1,0 +1,136 @@
+"""
+app/core/db.py — SQLite connection factory (WAL mode, thread-local).
+Identical pattern to the proven v3 implementation.
+"""
+import sqlite3
+import threading
+import logging
+from pathlib import Path
+from app.core.config import settings
+
+log = logging.getLogger("forge.db")
+_local = threading.local()
+
+
+def _resolve_path() -> Path:
+    p = Path(settings.db_path)
+    if not p.is_absolute():
+        p = Path(__file__).parent.parent.parent / p
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def get_conn() -> sqlite3.Connection:
+    if not getattr(_local, "conn", None):
+        path = _resolve_path()
+        conn = sqlite3.connect(str(path), check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA cache_size=-65536;")   # 64 MB page cache
+        conn.execute("PRAGMA temp_store=MEMORY;")
+        conn.execute("PRAGMA foreign_keys=ON;")
+        conn.commit()
+        _local.conn = conn
+        log.debug("New WAL connection for thread %s", threading.current_thread().name)
+    return _local.conn
+
+
+def execute(sql: str, params: tuple = (), *, commit: bool = False) -> sqlite3.Cursor:
+    cur = get_conn().execute(sql, params)
+    if commit:
+        get_conn().commit()
+    return cur
+
+
+def fetchone(sql: str, params: tuple = ()) -> sqlite3.Row | None:
+    return execute(sql, params).fetchone()
+
+
+def fetchall(sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+    return execute(sql, params).fetchall()
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS telemetry (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id  TEXT    NOT NULL,
+    part_id     TEXT    NOT NULL,
+    ts          REAL    NOT NULL,
+    channel     TEXT    NOT NULL,
+    value       REAL    NOT NULL,
+    inserted_at REAL    NOT NULL DEFAULT (unixepoch('now','subsec'))
+);
+CREATE INDEX IF NOT EXISTS idx_tel_machine_ts ON telemetry(machine_id, ts DESC);
+
+CREATE TABLE IF NOT EXISTS telemetry_1s (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id  TEXT NOT NULL,
+    part_id     TEXT NOT NULL,
+    bucket_ts   REAL NOT NULL,
+    channel     TEXT NOT NULL,
+    mean        REAL,
+    std         REAL,
+    min         REAL,
+    max         REAL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tel1s_uniq ON telemetry_1s(machine_id, part_id, bucket_ts, channel);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id  TEXT NOT NULL,
+    part_id     TEXT NOT NULL,
+    ts          REAL NOT NULL,
+    namur_state TEXT NOT NULL,
+    risk_score  REAL NOT NULL,
+    top_sensor  TEXT,
+    attribution TEXT,   -- JSON
+    explanation TEXT,
+    explain_src TEXT    -- 'template' | 'local_llm' | 'gemini'
+);
+
+CREATE TABLE IF NOT EXISTS maintenance_log (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id     INTEGER REFERENCES alerts(id),
+    machine_id   TEXT NOT NULL,
+    part_id      TEXT NOT NULL,
+    created_at   REAL NOT NULL DEFAULT (unixepoch('now','subsec')),
+    suggested    TEXT,
+    approved_by  TEXT,
+    approved_at  REAL,
+    notes        TEXT,
+    status       TEXT NOT NULL DEFAULT 'pending'   -- pending | approved | done | rejected
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'operator',   -- operator | engineer | admin
+    created_at    REAL NOT NULL DEFAULT (unixepoch('now','subsec'))
+);
+
+CREATE TABLE IF NOT EXISTS device_keys (
+    key_hash  TEXT PRIMARY KEY,
+    label     TEXT NOT NULL,
+    machine_id TEXT,   -- NULL = any machine
+    created_at REAL NOT NULL DEFAULT (unixepoch('now','subsec')),
+    active    INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS machine_registry (
+    machine_id    TEXT PRIMARY KEY,
+    machine_type  TEXT NOT NULL DEFAULT 'cnc_mill',
+    display_name  TEXT,
+    baseline_state TEXT NOT NULL DEFAULT 'collecting',  -- collecting | trained | active
+    baseline_pct  REAL NOT NULL DEFAULT 0.0,
+    registered_at REAL NOT NULL DEFAULT (unixepoch('now','subsec'))
+);
+"""
+
+
+def init_db() -> None:
+    conn = get_conn()
+    conn.executescript(SCHEMA)
+    conn.commit()
+    log.info("DB initialised at %s", _resolve_path())

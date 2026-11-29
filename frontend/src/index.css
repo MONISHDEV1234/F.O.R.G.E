@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+:root {
+  --forge-bg: #0a0d12;
+  --forge-surface: #111820;
+  --forge-border: #1e2a38;
+  --forge-accent: #00d4ff;
+  --forge-warning: #f59e0b;
+  --forge-danger: #ef4444;
+  --forge-ok: #22c55e;
+}
+
+body {
+  background-color: var(--forge-bg);
+  color: #e2e8f0;
+  font-family: 'Inter', system-ui, sans-serif;
+  margin: 0;
+  min-height: 100dvh;
+}
+
+#root {
+  min-height: 100dvh;
+}
