@@ -38,6 +38,7 @@ REPLAY_PRESETS: dict[str, str] = {
 _NPZ_PATH = Path(__file__).resolve().parents[3] / "data" / "processed" / "hust_features.npz"
 _replay_lock = threading.Lock()
 _replay_ts: float = 0.0
+_replay_gen: int = 0
 
 
 def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str]]:
@@ -94,15 +95,22 @@ async def stream_machine(machine_id: str) -> StreamingResponse:
     )
 
 
-def _run_preset_worker(machine_id: str, target_file: str) -> None:
+def _run_preset_worker(machine_id: str, target_file: str, gen: int) -> None:
     global _replay_ts
     with _replay_lock:
-        if _replay_ts <= 0.0:
-            _replay_ts = time.time()
+        _replay_ts = max(_replay_ts, time.time())
 
-        # Ensure machine is registered as hust_bearing and baseline learned on all 398 windows of N600 + N602 (0/200 W)
+        # Ensure machine is registered AND in-memory PartIsolationForest is fitted
+        # (handles fresh DB as well as backend restarts where SQLite has the row
+        # but in-memory baseline_engine was cleared).
         machines = {m["machine_id"]: m for m in list_machines()}
-        if machine_id not in machines:
+        needs_fit = machine_id not in machines
+        if not needs_fit:
+            summary = baseline_engine.get_machine_summary(machine_id, machines[machine_id]["baseline_state"])
+            parts = summary.get("parts", [])
+            needs_fit = not parts or not parts[0].get("fitted", False)
+
+        if needs_fit:
             from app.core.config import settings
             orig_warmup = settings.baseline_warmup_samples
             settings.baseline_warmup_samples = 398
@@ -114,12 +122,19 @@ def _run_preset_worker(machine_id: str, target_file: str) -> None:
                     (machine_id, "hust_bearing", "HUST 6206 Bearing Replay"),
                     commit=True,
                 )
+                execute(
+                    "UPDATE machine_registry SET baseline_state='collecting', baseline_pct=0.0 WHERE machine_id=?",
+                    (machine_id,),
+                    commit=True,
+                )
                 health_cache.pop(machine_id, None)
                 baseline_engine.reset_machine(machine_id, machine_type="hust_bearing")
 
                 for base_file in ("N600.mat", "N602.mat"):
                     X_b, feat_names = _load_hust_windows(base_file)
                     for row in X_b:
+                        if gen != _replay_gen:
+                            return
                         _replay_ts += 0.05
                         ch = {name: float(row[j]) for j, name in enumerate(feat_names)}
                         record_ingest(machine_id, ts=_replay_ts, channels=ch)
@@ -128,14 +143,17 @@ def _run_preset_worker(machine_id: str, target_file: str) -> None:
 
         X_tgt, feat_names = _load_hust_windows(target_file)
         for row in X_tgt:
+            if gen != _replay_gen:
+                return
             _replay_ts += 0.05
             ch = {name: float(row[j]) for j, name in enumerate(feat_names)}
             record_ingest(machine_id, ts=_replay_ts, channels=ch)
-            time.sleep(0.03)
+            time.sleep(0.025)
 
 
 @router.post("/replay/{preset}", summary="Replay HUST 6206 preset (nominal, inner, outer, ball) at 400 W")
 def trigger_replay_preset(preset: str) -> dict:
+    global _replay_gen
     key = preset.lower()
     if key not in REPLAY_PRESETS:
         raise HTTPException(
@@ -149,7 +167,9 @@ def trigger_replay_preset(preset: str) -> dict:
         )
     target_file = REPLAY_PRESETS[key]
     machine_id = "hust_6206_replay"
-    t = threading.Thread(target=_run_preset_worker, args=(machine_id, target_file), daemon=True)
+    _replay_gen += 1
+    gen = _replay_gen
+    t = threading.Thread(target=_run_preset_worker, args=(machine_id, target_file, gen), daemon=True)
     t.start()
     return {
         "status": "started",

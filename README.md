@@ -26,6 +26,7 @@ Activate the backend virtualenv from the repo root and run `pytest`:
 ```bash
 source backend/venv/bin/activate
 pytest -q backend/tests
+./scripts/smoke_demo.sh
 ```
 
 ### Raw Data & Skipped Tests
