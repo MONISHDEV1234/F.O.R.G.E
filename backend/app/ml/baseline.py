@@ -1,0 +1,291 @@
+"""
+app/ml/baseline.py — Per-machine, per-part baseline learning and live anomaly scoring.
+
+Lifecycle per machine:
+  1. collecting: buffers time-based rolling feature windows per part until
+     warmup samples reach BASELINE_WARMUP_SAMPLES (and min_windows >= 5).
+  2. active: fits each part's PartIsolationForest on healthy windows only,
+     then scores incoming packets with EMA smoothing (alpha = 0.25),
+     Z-score attribution, and NAMUR NE 107 mapping.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from app.core.config import settings
+from app.core.db import execute
+from app.features.extractors import extract_part_features, feature_names_for_sensors
+from app.features.windows import TimeRollingBuffer
+from app.ml.attribution import AttributionResult, compute_attribution
+from app.ml.isolation_forest import PartIsolationForest
+from app.ml.namur import NamurStatus, NAMUR_DEFINITIONS, map_namur, worst_namur
+from app.ml.registry import PartSpec, load_machine_spec
+
+log = logging.getLogger("forge.ml.baseline")
+
+EMA_ALPHA = 0.25
+ALERT_COOLDOWN_S = 60.0
+MIN_TRAIN_WINDOWS = 5
+
+
+@dataclass
+class PartRuntime:
+    """In-memory ML state for a single machine part."""
+
+    spec: PartSpec
+    buffer: TimeRollingBuffer = field(default_factory=lambda: TimeRollingBuffer(window_seconds=2.0, min_samples=3))
+    detector: PartIsolationForest = field(default_factory=PartIsolationForest)
+    train_windows: list[np.ndarray] = field(default_factory=list)
+    feature_names: list[str] = field(default_factory=list)
+    latest_sensors: dict[str, float] = field(default_factory=dict)
+    risk_raw: float = 0.0
+    risk_ema: float = 0.0
+    namur: NamurStatus = field(default_factory=lambda: NAMUR_DEFINITIONS["C"])
+    attribution: AttributionResult | None = None
+    last_ts: float = 0.0
+    last_dt: float | None = None
+    last_alert_ts: float = 0.0
+
+
+class MachineBaselineEngine:
+    """Thread-safe manager for all machines' per-part ML pipelines."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._machines: dict[str, dict[str, PartRuntime]] = {}
+
+    def _ensure_machine(self, machine_id: str, machine_type: str = "cnc_mill") -> dict[str, PartRuntime]:
+        if machine_id not in self._machines:
+            spec = load_machine_spec(machine_type)
+            parts: dict[str, PartRuntime] = {}
+            for p in spec.parts:
+                rt = PartRuntime(spec=p)
+                rt.feature_names = feature_names_for_sensors(p.sensors)
+                parts[p.id] = rt
+            self._machines[machine_id] = parts
+        return self._machines[machine_id]
+
+    def process_packet(
+        self,
+        machine_id: str,
+        ts: float,
+        channels: dict[str, float],
+        baseline_state: str,
+        machine_type: str = "cnc_mill",
+    ) -> dict:
+        """
+        Update rolling buffers for matching parts, collect or score,
+        and return updated machine-level summary.
+        """
+        with self._lock:
+            parts = self._ensure_machine(machine_id, machine_type)
+            for part_id, rt in parts.items():
+                part_channels = {s: channels[s] for s in rt.spec.sensors if s in channels}
+                if not part_channels:
+                    continue
+
+                rt.latest_sensors.update(part_channels)
+                dt = rt.buffer.push(ts, part_channels)
+                rt.last_ts = ts
+                rt.last_dt = dt
+
+                if not rt.buffer.ready:
+                    continue
+
+                feat_vec, feat_names = extract_part_features(rt.buffer.samples, rt.spec.sensors)
+                rt.feature_names = feat_names
+
+                if baseline_state == "collecting":
+                    rt.train_windows.append(feat_vec)
+                    rt.namur = NAMUR_DEFINITIONS["C"]
+                elif rt.detector.fitted:
+                    score = rt.detector.score(feat_vec)
+                    rt.risk_raw = score.risk_raw
+                    if rt.risk_ema == 0.0:
+                        rt.risk_ema = score.risk_raw
+                    else:
+                        rt.risk_ema = round(
+                            EMA_ALPHA * score.risk_raw + (1.0 - EMA_ALPHA) * rt.risk_ema,
+                            2,
+                        )
+                    rt.namur = map_namur(rt.risk_ema, baseline_state="active")
+                    rt.attribution = compute_attribution(
+                        feat_vec,
+                        rt.feature_names,
+                        rt.detector.scaler.mean_,
+                        rt.detector.scaler.scale_,
+                    )
+                    if rt.namur.code in ("O", "F") and (ts - rt.last_alert_ts) >= ALERT_COOLDOWN_S:
+                        rt.last_alert_ts = ts
+                        self._persist_alert(machine_id, part_id, ts, rt)
+
+            return self._build_machine_summary_locked(machine_id, baseline_state)
+
+    def fit_machine_baselines(self, machine_id: str, machine_type: str = "cnc_mill") -> bool:
+        """
+        Fit each part's Isolation Forest on its collected healthy windows.
+        Returns True if at least one part was fitted.
+        """
+        with self._lock:
+            parts = self._ensure_machine(machine_id, machine_type)
+            fitted_any = False
+            for part_id, rt in parts.items():
+                if len(rt.train_windows) >= MIN_TRAIN_WINDOWS:
+                    X_healthy = np.stack(rt.train_windows, axis=0)
+                    rt.detector.fit(X_healthy, feature_names=rt.feature_names)
+                    rt.risk_raw = 10.0
+                    rt.risk_ema = 10.0
+                    rt.namur = map_namur(rt.risk_ema, baseline_state="active")
+                    fitted_any = True
+                    log.info(
+                        "Fitted IsolationForest for %s/%s on %d healthy windows",
+                        machine_id, part_id, len(rt.train_windows),
+                    )
+                else:
+                    log.warning(
+                        "Part %s/%s has only %d windows (<%d); keeping Check Function",
+                        machine_id, part_id, len(rt.train_windows), MIN_TRAIN_WINDOWS,
+                    )
+            return fitted_any
+
+    def reset_machine(self, machine_id: str, machine_type: str = "cnc_mill") -> None:
+        """Clear models and buffers so the machine re-learns baseline from scratch."""
+        with self._lock:
+            self._machines.pop(machine_id, None)
+            self._ensure_machine(machine_id, machine_type)
+
+    def get_machine_summary(self, machine_id: str, baseline_state: str) -> dict:
+        with self._lock:
+            self._ensure_machine(machine_id)
+            return self._build_machine_summary_locked(machine_id, baseline_state)
+
+    def get_part_detail(self, machine_id: str, part_id: str, baseline_state: str) -> dict | None:
+        with self._lock:
+            parts = self._ensure_machine(machine_id)
+            rt = parts.get(part_id)
+            if rt is None:
+                return None
+            return self._part_to_dict(rt, baseline_state)
+
+    def _compute_baseline_coverage(self, parts: dict[str, PartRuntime], baseline_state: str) -> dict:
+        """
+        Estimate whether the learned baseline spans a narrow or broad operating range.
+        Helps the UI warn when load/speed changes may trigger false NAMUR M alerts.
+        """
+        if baseline_state == "collecting":
+            return {
+                "status": "collecting",
+                "train_windows": 0,
+                "note": "Baseline collecting healthy windows",
+            }
+        fitted_parts = [rt for rt in parts.values() if rt.detector.fitted]
+        if not fitted_parts:
+            return {
+                "status": "narrow",
+                "train_windows": 0,
+                "note": "No fitted part baselines yet",
+            }
+        min_win = min(len(rt.train_windows) for rt in fitted_parts)
+        # Check relative spread across training windows on the first non-zero feature
+        spreads = []
+        for rt in fitted_parts:
+            X = np.stack(rt.train_windows, axis=0)
+            med = np.median(np.abs(X), axis=0)
+            iqr = np.percentile(X, 95, axis=0) - np.percentile(X, 5, axis=0)
+            rel = iqr / np.maximum(med, 1e-6)
+            spreads.append(float(np.median(rel)))
+        med_spread = float(np.median(spreads)) if spreads else 0.0
+
+        if min_win < 60 or med_spread < 0.05:
+            return {
+                "status": "narrow",
+                "train_windows": min_win,
+                "note": "Baseline saw a narrow operating range; load shifts may raise NAMUR M",
+            }
+        if min_win < 250:
+            return {
+                "status": "partial",
+                "train_windows": min_win,
+                "note": "Partial operating-range coverage; verify across all loads",
+            }
+        return {
+            "status": "broad",
+            "train_windows": min_win,
+            "note": "Baseline spans multiple operating windows/loads",
+        }
+
+    def _build_machine_summary_locked(self, machine_id: str, baseline_state: str) -> dict:
+        parts = self._machines.get(machine_id, {})
+        part_dicts = [self._part_to_dict(rt, baseline_state) for rt in parts.values()]
+        overall_risk = max((p["risk_ema"] for p in part_dicts), default=0.0)
+        overall_namur = worst_namur([rt.namur for rt in parts.values()])
+        coverage = self._compute_baseline_coverage(parts, baseline_state)
+        return {
+            "machine_id": machine_id,
+            "overall_risk": round(overall_risk, 2),
+            "namur_code": overall_namur.code,
+            "namur_label": overall_namur.label,
+            "baseline_coverage": coverage,
+            "parts": part_dicts,
+        }
+
+    def _part_to_dict(self, rt: PartRuntime, baseline_state: str) -> dict:
+        return {
+            "part_id": rt.spec.id,
+            "label": rt.spec.label,
+            "mesh": rt.spec.mesh,
+            "data_source": rt.spec.data_source,
+            "fault_modes": list(rt.spec.fault_modes),
+            "camera": rt.spec.camera,
+            "fitted": rt.detector.fitted,
+            "baseline_windows": len(rt.train_windows),
+            "risk_raw": rt.risk_raw,
+            "risk_ema": rt.risk_ema,
+            "namur_code": rt.namur.code if baseline_state != "collecting" else "C",
+            "namur_label": rt.namur.label if baseline_state != "collecting" else "Check Function",
+            "namur_color": rt.namur.color if baseline_state != "collecting" else NAMUR_DEFINITIONS["C"].color,
+            "sensors": dict(rt.latest_sensors),
+            "attribution": rt.attribution.to_dict() if rt.attribution else None,
+            "last_ts": rt.last_ts,
+            "last_dt": rt.last_dt,
+        }
+
+    def _persist_alert(self, machine_id: str, part_id: str, ts: float, rt: PartRuntime) -> None:
+        attr_dict = rt.attribution.to_dict() if rt.attribution else {}
+        top_sensor = rt.attribution.top_sensor if rt.attribution else None
+        direction = rt.attribution.direction if rt.attribution else "high"
+        top_z = rt.attribution.top_z if rt.attribution else 0.0
+        explanation = (
+            f"{rt.spec.label} {rt.namur.label} (risk {rt.risk_ema:.0f}/100): "
+            f"{top_sensor} reading is {direction} (z={top_z:+.2f})."
+        )
+        try:
+            execute(
+                """INSERT INTO alerts
+                   (machine_id, part_id, ts, namur_state, risk_score, top_sensor, attribution, explanation, explain_src)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    machine_id,
+                    part_id,
+                    ts,
+                    rt.namur.code,
+                    rt.risk_ema,
+                    top_sensor,
+                    json.dumps(attr_dict),
+                    explanation,
+                    "template",
+                ),
+                commit=True,
+            )
+        except Exception as exc:
+            log.warning("Failed to persist alert for %s/%s: %s", machine_id, part_id, exc)
+
+
+baseline_engine = MachineBaselineEngine()

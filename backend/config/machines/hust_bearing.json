@@ -1,0 +1,35 @@
+{
+  "machine_type": "hust_bearing",
+  "display_name": "HUST Bearing Testbench (Single-Part Replay)",
+  "parts": [
+    {
+      "id": "bearing",
+      "label": "Test Bearing (6204-6208)",
+      "mesh": "bearing_group",
+      "sensors": [
+        "rms",
+        "crest_factor",
+        "kurtosis",
+        "skewness",
+        "peak_to_peak",
+        "std",
+        "shape_factor",
+        "fft_band_0_0-1000Hz",
+        "fft_band_1_1000-3000Hz",
+        "fft_band_2_3000-6000Hz",
+        "fft_band_3_6000-10000Hz",
+        "fft_band_4_10000-25600Hz",
+        "env_kurtosis",
+        "env_crest",
+        "env_band_0_5-100Hz",
+        "env_band_1_100-300Hz",
+        "env_band_2_300-800Hz",
+        "env_band_3_800-2000Hz",
+        "env_band_4_2000-5000Hz"
+      ],
+      "fault_modes": ["inner", "outer", "ball", "inner_ball", "inner_outer", "outer_ball"],
+      "data_source": "hust_bearing",
+      "camera": {"pos": [0.6, 0.9, 1.2], "look": [0, 0.5, 0]}
+    }
+  ]
+}

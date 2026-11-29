@@ -1,0 +1,165 @@
+{
+  "machine_id": "hust_6206_e2e",
+  "baseline_files": [
+    "N600.mat",
+    "N602.mat"
+  ],
+  "model_info": {
+    "fitted": true,
+    "train_windows": 396,
+    "n_features": 133,
+    "healthy_score_median": -0.11053,
+    "healthy_score_iqr": 0.03757,
+    "machine_baseline_state": "active"
+  },
+  "baseline_progress_sample": [
+    {
+      "file": "N600.mat",
+      "window_idx": 0,
+      "baseline_state": "collecting",
+      "baseline_pct": 0.3
+    },
+    {
+      "file": "N600.mat",
+      "window_idx": 99,
+      "baseline_state": "collecting",
+      "baseline_pct": 25.1
+    },
+    {
+      "file": "N600.mat",
+      "window_idx": 198,
+      "baseline_state": "collecting",
+      "baseline_pct": 50.0
+    },
+    {
+      "file": "N602.mat",
+      "window_idx": 0,
+      "baseline_state": "collecting",
+      "baseline_pct": 50.3
+    },
+    {
+      "file": "N602.mat",
+      "window_idx": 99,
+      "baseline_state": "collecting",
+      "baseline_pct": 75.1
+    },
+    {
+      "file": "N602.mat",
+      "window_idx": 198,
+      "baseline_state": "active",
+      "baseline_pct": 100.0
+    }
+  ],
+  "replay_phases": {
+    "normal": {
+      "file": "N604.mat",
+      "n_windows": 199,
+      "risk_ema_min": 11.44,
+      "risk_ema_median": 31.76,
+      "risk_ema_max": 41.89,
+      "persistence_alarm_windows": 0,
+      "persistence_episodes": 0,
+      "namur_counts": {
+        "N": 142,
+        "M": 57
+      },
+      "attribution_group_counts": {
+        "time_domain": 66,
+        "fft_band": 133
+      },
+      "top_attributed_features": [
+        {
+          "feature": "fft_band_4_10000-25600Hz",
+          "count": 133
+        },
+        {
+          "feature": "kurtosis",
+          "count": 52
+        },
+        {
+          "feature": "std",
+          "count": 14
+        }
+      ]
+    },
+    "inner": {
+      "file": "I604.mat",
+      "n_windows": 199,
+      "risk_ema_min": 40.12,
+      "risk_ema_median": 98.83,
+      "risk_ema_max": 98.97,
+      "persistence_alarm_windows": 197,
+      "persistence_episodes": 1,
+      "namur_counts": {
+        "M": 2,
+        "O": 2,
+        "F": 195
+      },
+      "attribution_group_counts": {
+        "envelope": 199
+      },
+      "top_attributed_features": [
+        {
+          "feature": "env_band_1_100-300Hz",
+          "count": 159
+        },
+        {
+          "feature": "env_band_2_300-800Hz",
+          "count": 40
+        }
+      ]
+    },
+    "outer": {
+      "file": "O604.mat",
+      "n_windows": 199,
+      "risk_ema_min": 88.24,
+      "risk_ema_median": 90.39,
+      "risk_ema_max": 99.16,
+      "persistence_alarm_windows": 197,
+      "persistence_episodes": 1,
+      "namur_counts": {
+        "F": 199
+      },
+      "attribution_group_counts": {
+        "envelope": 40,
+        "fft_band": 159
+      },
+      "top_attributed_features": [
+        {
+          "feature": "fft_band_4_10000-25600Hz",
+          "count": 159
+        },
+        {
+          "feature": "env_band_2_300-800Hz",
+          "count": 40
+        }
+      ]
+    },
+    "ball": {
+      "file": "B604.mat",
+      "n_windows": 148,
+      "risk_ema_min": 91.81,
+      "risk_ema_median": 99.42,
+      "risk_ema_max": 99.54,
+      "persistence_alarm_windows": 146,
+      "persistence_episodes": 1,
+      "namur_counts": {
+        "F": 148
+      },
+      "attribution_group_counts": {
+        "fft_band": 1,
+        "envelope": 147
+      },
+      "top_attributed_features": [
+        {
+          "feature": "env_band_2_300-800Hz",
+          "count": 147
+        },
+        {
+          "feature": "fft_band_4_10000-25600Hz",
+          "count": 1
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,149 @@
+"""
+app/main.py — FastAPI application factory for F.O.R.G.E. v4.0
+Updated Phase 1: adds ingest router, device keys, simulator, retention service.
+"""
+import logging
+import time
+from contextlib import asynccontextmanager
+import json as _stdlib_json
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from starlette.responses import Response
+
+from app.core.config import settings
+from app.core.db import init_db, execute, fetchone
+from app.core.security import hash_password
+from app.ingest.device_keys import load_env_keys
+from app.api import health, auth, machines, parts, alerts, history, stream, admin
+from app.ingest import router as ingest_router
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s.%(msecs)03d %(levelname)-8s [%(name)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+log = logging.getLogger("forge")
+
+
+def _seed_users() -> None:
+    defaults = [
+        ("operator", "operator123", "operator"),
+        ("engineer", "engineer123", "engineer"),
+        ("admin",    "admin123",    "admin"),
+    ]
+    for username, password, role in defaults:
+        row = fetchone("SELECT password_hash FROM users WHERE username = ?", (username,))
+        if row is None:
+            execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                (username, hash_password(password), role),
+                commit=True,
+            )
+            log.info("Seeded user '%s' (role: %s)", username, role)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    log.info("=" * 60)
+    log.info("  F.O.R.G.E. v4.0 — Fault Observation & Real-time Gateway Engine")
+    log.info("=" * 60)
+
+    # 1. DB
+    init_db()
+
+    # 2. Users
+    _seed_users()
+
+    # 3. Device keys
+    load_env_keys()
+
+    # 4. Retention service
+    from app.services import retention_service
+    retention_service.start()
+
+    # 5. Simulator connector
+    from app.connectors.simulator import get_simulator
+    sim = get_simulator()
+    sim.start()
+
+    log.info("Startup complete. Backend on %s:%s", settings.host, settings.port)
+    yield
+
+    # Shutdown
+    sim.stop()
+    retention_service.stop()
+    log.info("Shutting down.")
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="F.O.R.G.E. v4.0",
+        description="Fault Observation & Real-time Gateway Engine",
+        version="4.0.0",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(health.router,            prefix="")
+    app.include_router(ingest_router.router,     prefix="")
+    app.include_router(auth.router,              prefix="/api/auth",     tags=["auth"])
+    app.include_router(machines.router,          prefix="/api/machines", tags=["machines"])
+    app.include_router(parts.router,             prefix="/api/parts",    tags=["parts"])
+    app.include_router(alerts.router,            prefix="/api/alerts",   tags=["alerts"])
+    app.include_router(history.router,           prefix="/api/history",  tags=["history"])
+    app.include_router(stream.router,            prefix="/api/stream",   tags=["stream"])
+    app.include_router(admin.router,             prefix="/api/admin",    tags=["admin"])
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_handler(req: Request, exc: RequestValidationError) -> Response:
+        """
+        FastAPI's default handler echoes back the invalid input (which may contain
+        NaN/Inf or non-serialisable exception objects) into a JSON response.
+        We sanitise the error list so it always serialises cleanly.
+        """
+        def _sanitise(obj):
+            if isinstance(obj, float):
+                if obj != obj or obj == float("inf") or obj == float("-inf"):
+                    return str(obj)
+                return obj
+            if isinstance(obj, dict):
+                return {k: _sanitise(v) for k, v in obj.items()}
+            if isinstance(obj, (list, tuple)):
+                return [_sanitise(v) for v in obj]
+            if isinstance(obj, Exception):
+                return str(obj)
+            # Anything else that isn't JSON-primitive: stringify it
+            if not isinstance(obj, (str, int, bool, type(None))):
+                return str(obj)
+            return obj
+        try:
+            safe = _sanitise(exc.errors())
+        except Exception:
+            safe = [{"msg": "Validation error"}]
+        return JSONResponse(status_code=422, content={"detail": safe})
+
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "app.main:app",
+        host=settings.host,
+        port=settings.port,
+        reload=True,
+        log_level="info",
+    )

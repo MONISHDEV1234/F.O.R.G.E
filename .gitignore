@@ -1,0 +1,55 @@
+# ── Environment ───────────────────────────────────────
+.env
+.env.local
+
+# ── Python ────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+.venv/
+*.egg
+
+# ── Raw datasets (never commit these) ─────────────────
+data/raw/
+data/hust/
+data/ims/
+data/ai4i/
+data/mafaulda/
+*.mat
+*.csv
+!data/processed/**
+
+# ── ML model artifacts ─────────────────────────────────
+# (processed / small .npz are OK; large binary models are not)
+*.onnx
+*.pt
+*.pth
+*.gguf
+backend/models/
+
+# ── SQLite live DB ─────────────────────────────────────
+*.db
+*.db-wal
+*.db-shm
+
+# ── Frontend ───────────────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ── Misc ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
