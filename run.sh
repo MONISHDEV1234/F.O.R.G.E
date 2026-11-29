@@ -31,28 +31,43 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 # ── Backend ───────────────────────────────────────────────────
-echo "[1/2] Starting backend  → http://localhost:8000"
+echo "[1/2] Starting backend  → http://127.0.0.1:8000"
 (
   cd "$SCRIPT_DIR/backend"
   "$VENV/bin/python" -m uvicorn app.main:app \
-    --host 0.0.0.0 \
+    --host 127.0.0.1 \
     --port 8000 \
     --reload \
     --log-level info
 ) &
 
+# Wait for /health before starting frontend / announcing ready
+READY=0
+for _ in $(seq 1 40); do
+  if curl -sf http://127.0.0.1:8000/health >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 0.25
+done
+if [ "$READY" -ne 1 ]; then
+  echo "ERROR: Backend did not become healthy on http://127.0.0.1:8000/health"
+  exit 1
+fi
+
 # ── Frontend ──────────────────────────────────────────────────
 echo "[2/2] Starting frontend → http://localhost:5173"
 (
   cd "$SCRIPT_DIR/frontend"
-  npm run dev
+  npm run dev -- --host 127.0.0.1 --port 5173
 ) &
 
 echo ""
 echo "======================================================="
-echo "  Backend:  http://localhost:8000"
-echo "  Frontend: http://localhost:5173"
-echo "  API docs: http://localhost:8000/docs"
+echo "  READY:"
+echo "  Frontend: http://localhost:5173  (or http://127.0.0.1:5173)"
+echo "  Backend:  http://127.0.0.1:8000  (health: /health, /api/health)"
+echo "  API docs: http://127.0.0.1:8000/docs"
 echo "  Press Ctrl+C to stop both."
 echo "======================================================="
 wait

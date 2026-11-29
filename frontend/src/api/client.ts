@@ -1,7 +1,30 @@
 import type { AlertRecord, DataSourceKind, MachineSummary, ReplayFileItem } from '../types/forge'
 
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`
+}
+
+export interface HealthStatus {
+  status: string
+  version: string
+  uptime_s: number
+  python: string
+  db_ok: boolean
+  local_llm_loaded: boolean
+  gemini_configured: boolean
+}
+
+export async function fetchHealth(): Promise<HealthStatus> {
+  const url = apiUrl('/api/health')
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`GET ${url} failed (${res.status})`)
+  return res.json()
+}
+
 export async function fetchMachines(): Promise<MachineSummary[]> {
-  const res = await fetch('/api/machines')
+  const res = await fetch(apiUrl('/api/machines'))
   if (!res.ok) throw new Error(`GET /api/machines failed (${res.status})`)
   const data = await res.json()
   return data.machines ?? []

@@ -1,23 +1,49 @@
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { apiUrl, fetchHealth } from './api/client'
 import { FleetPage } from './pages/FleetPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { MachineTwinPage } from './pages/MachineTwinPage'
 import { useForgeStore } from './store/useForgeStore'
 
 function HealthBanner() {
-  const { data, isLoading, isError } = useQuery({
+  const targetUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}${apiUrl('/api/health')}` : apiUrl('/api/health')
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['health'],
-    queryFn: () => fetch('/api/../health').then((r) => r.json()),
+    queryFn: fetchHealth,
     refetchInterval: 10_000,
+    retry: 1,
   })
 
-  if (isLoading) return <div className="text-xs text-slate-400">Connecting…</div>
-  if (isError || data?.status !== 'ok')
-    return <div className="text-xs text-red-400">⚠ Backend unreachable</div>
+  if (isLoading) {
+    return (
+      <div data-testid="health-banner" className="text-xs text-slate-400">
+        Connecting to {targetUrl}…
+      </div>
+    )
+  }
+  if (isError || data?.status !== 'ok') {
+    const msg = error instanceof Error ? error.message : 'Backend unreachable'
+    return (
+      <div data-testid="health-banner" className="flex items-center gap-2 text-xs text-red-400">
+        <span>
+          ⚠ Backend unreachable ({targetUrl}: {msg})
+        </span>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+          className="rounded border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-200 hover:bg-red-500/20"
+        >
+          {isFetching ? 'Retrying…' : 'Retry'}
+        </button>
+      </div>
+    )
+  }
   return (
-    <div className="text-xs text-emerald-400">
-      ✓ v{data.version} · DB {data.db_ok ? 'ok' : '⚠'}
+    <div data-testid="health-banner" className="text-xs text-emerald-400">
+      ✓ Connected ({targetUrl}) · v{data.version} · DB {data.db_ok ? 'ok' : '⚠'}
     </div>
   )
 }

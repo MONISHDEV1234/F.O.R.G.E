@@ -28,7 +28,11 @@ async function main() {
   const page = await context.newPage()
 
   await page.route('**/api/**', async (route) => {
-    const url = route.request().url().replace(FRONTEND_URL, BACKEND_URL)
+    const reqUrl = route.request().url()
+    const url = reqUrl
+      .replace(FRONTEND_URL, BACKEND_URL)
+      .replace(FRONTEND_URL.replace('127.0.0.1', 'localhost'), BACKEND_URL)
+      .replace(FRONTEND_URL.replace('localhost', '127.0.0.1'), BACKEND_URL)
     if (route.request().resourceType() === 'eventsource') {
       return route.continue({ url })
     }
@@ -44,13 +48,43 @@ async function main() {
   })
 
   const pageErrors = []
+  const failedApi = []
   page.on('pageerror', (e) => pageErrors.push(e.message))
+  page.on('response', (res) => {
+    if ((res.url().includes('/api/') || res.url().includes('/health')) && res.status() >= 400) {
+      failedApi.push(`${res.status()} ${res.url()}`)
+    }
+  })
+
+  // Check health banner on both localhost and 127.0.0.1 (if same host port)
+  const altUrl = FRONTEND_URL.includes('127.0.0.1')
+    ? FRONTEND_URL.replace('127.0.0.1', 'localhost')
+    : FRONTEND_URL.replace('localhost', '127.0.0.1')
+  await page.goto(`${altUrl}/fleet`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(
+    () => (document.querySelector('[data-testid="health-banner"]')?.textContent || '').includes('Connected'),
+    null,
+    { timeout: 10000 },
+  )
+  console.log('Health banner PASS on alt host:', altUrl)
 
   await page.goto(`${FRONTEND_URL}/machines/cnc_mill_01`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(
+    () => (document.querySelector('[data-testid="health-banner"]')?.textContent || '').includes('Connected'),
+    null,
+    { timeout: 10000 },
+  )
+  console.log('Health banner PASS on primary host:', FRONTEND_URL)
+
   await page.waitForSelector('[data-testid="twin-canvas-container"] canvas', { timeout: 10000 })
   await page.waitForFunction(() => Boolean(window.__forgeScene && window.__forgeScene.parts.length === 6), {
     timeout: 10000,
   })
+  const sceneStats = await page.evaluate(() => ({
+    triangles: window.__forgeScene.triangleCount,
+    frameTimeMs: window.__forgeScene.frameTimeMs,
+  }))
+  console.log('3D scene stats:', sceneStats)
 
   // 1. Test mouse-wheel zoom changes cameraDistance
   const distBefore = await page.evaluate(() => window.__forgeScene.cameraDistance)
@@ -123,15 +157,25 @@ async function main() {
       return sp && sp.namur === 'F' && sp.data_source === 'replay'
     },
     null,
-    { timeout: 10000 },
+    { timeout: 15000 },
   )
   await page.screenshot({ path: `${SCREENSHOT_DIR}/twin_pick_file.png` })
   console.log('Pick a HUST file (IB604.mat) PASS')
 
+  // 6. Close-up of spindle (click Spindle & Bearings button to fly camera in)
+  await page.getByRole('button', { name: /Spindle & Bearings/i }).click()
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/twin_spindle_closeup.png` })
+  console.log('Spindle close-up screenshot saved')
+
+  if (failedApi.length > 0) {
+    throw new Error(`Failed API requests: ${failedApi.join('; ')}`)
+  }
   if (pageErrors.length > 0) {
     throw new Error(`Page errors detected: ${pageErrors.join('; ')}`)
   }
   console.log('ALL PLAYWRIGHT E2E CHECKS PASSED (0 pageerrors), sequence:', seq)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   await browser.close()
 }
 

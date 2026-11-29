@@ -161,6 +161,8 @@ class MachineBaselineEngine:
             parts = self._ensure_machine(machine_id, machine_type)
             fitted_any = False
             for part_id, rt in parts.items():
+                if rt.hust_override:
+                    continue
                 if len(rt.train_windows) >= MIN_TRAIN_WINDOWS:
                     X_healthy = np.stack(rt.train_windows, axis=0)
                     rt.detector.fit(X_healthy, feature_names=rt.feature_names)

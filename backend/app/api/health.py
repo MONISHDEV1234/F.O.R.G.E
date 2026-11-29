@@ -27,6 +27,7 @@ _start = time.time()
 
 
 @router.get("/health", response_model=HealthResponse, tags=["health"])
+@router.get("/api/health", response_model=HealthResponse, tags=["health"])
 def health():
     """Liveness + readiness check. Returns 200 when backend is usable."""
     # Quick DB round-trip
