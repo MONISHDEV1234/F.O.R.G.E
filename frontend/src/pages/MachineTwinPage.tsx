@@ -33,6 +33,7 @@ export function MachineTwinPage() {
   const setSelectedMachineId = useForgeStore((s) => s.setSelectedMachineId)
   const [history, setHistory] = useState<RiskSample[]>([])
   const [replayMsg, setReplayMsg] = useState<string | null>(null)
+  const [replayError, setReplayError] = useState<string | null>(null)
 
   useEffect(() => {
     setSelectedMachineId(machineId)
@@ -115,12 +116,18 @@ export function MachineTwinPage() {
               key={preset}
               type="button"
               onClick={async () => {
+                setReplayError(null)
                 setReplayMsg(`Starting ${preset}…`)
-                const res = await triggerReplayPreset(preset)
-                setReplayMsg(`Replaying ${res.file} on ${res.machine_id}`)
-                if (machineId !== res.machine_id) {
-                  navigate(`/machines/${encodeURIComponent(res.machine_id)}`)
-                  setSelectedPartId('bearing')
+                try {
+                  const res = await triggerReplayPreset(preset)
+                  setReplayMsg(`Replaying ${res.file} on ${res.machine_id}`)
+                  if (machineId !== res.machine_id) {
+                    navigate(`/machines/${encodeURIComponent(res.machine_id)}`)
+                    setSelectedPartId('bearing')
+                  }
+                } catch (err) {
+                  setReplayMsg(null)
+                  setReplayError(err instanceof Error ? err.message : 'Replay request failed')
                 }
               }}
               className="rounded border border-purple-500/40 bg-purple-500/10 px-2.5 py-1 text-xs font-medium capitalize text-purple-200 hover:bg-purple-500/20"
@@ -129,6 +136,7 @@ export function MachineTwinPage() {
             </button>
           ))}
           {replayMsg && <span className="text-xs text-slate-400">{replayMsg}</span>}
+          {replayError && <span className="text-xs text-red-400">{replayError}</span>}
         </div>
       </div>
 

@@ -100,29 +100,31 @@ def _run_preset_worker(machine_id: str, target_file: str) -> None:
         if _replay_ts <= 0.0:
             _replay_ts = time.time()
 
-        # Ensure machine is registered as hust_bearing and baseline learned on N600 + N602 (0/200 W)
+        # Ensure machine is registered as hust_bearing and baseline learned on all 398 windows of N600 + N602 (0/200 W)
         machines = {m["machine_id"]: m for m in list_machines()}
         if machine_id not in machines:
-            execute(
-                """INSERT OR IGNORE INTO machine_registry
-                   (machine_id, machine_type, display_name, baseline_state, baseline_pct)
-                   VALUES (?, ?, ?, 'collecting', 0.0)""",
-                (machine_id, "hust_bearing", "HUST 6206 Bearing Replay"),
-                commit=True,
-            )
-            health_cache.pop(machine_id, None)
-            baseline_engine.reset_machine(machine_id, machine_type="hust_bearing")
+            from app.core.config import settings
+            orig_warmup = settings.baseline_warmup_samples
+            settings.baseline_warmup_samples = 398
+            try:
+                execute(
+                    """INSERT OR IGNORE INTO machine_registry
+                       (machine_id, machine_type, display_name, baseline_state, baseline_pct)
+                       VALUES (?, ?, ?, 'collecting', 0.0)""",
+                    (machine_id, "hust_bearing", "HUST 6206 Bearing Replay"),
+                    commit=True,
+                )
+                health_cache.pop(machine_id, None)
+                baseline_engine.reset_machine(machine_id, machine_type="hust_bearing")
 
-            for base_file in ("N600.mat", "N602.mat"):
-                X_b, feat_names = _load_hust_windows(base_file)
-                for row in X_b:
-                    _replay_ts += 0.05
-                    ch = {name: float(row[j]) for j, name in enumerate(feat_names)}
-                    record_ingest(machine_id, ts=_replay_ts, channels=ch)
-            # Fit immediately on all 398 collected 0/200 W windows
-            if baseline_engine.fit_machine_baselines(machine_id, "hust_bearing"):
-                from app.services.health_service import set_machine_active
-                set_machine_active(machine_id)
+                for base_file in ("N600.mat", "N602.mat"):
+                    X_b, feat_names = _load_hust_windows(base_file)
+                    for row in X_b:
+                        _replay_ts += 0.05
+                        ch = {name: float(row[j]) for j, name in enumerate(feat_names)}
+                        record_ingest(machine_id, ts=_replay_ts, channels=ch)
+            finally:
+                settings.baseline_warmup_samples = orig_warmup
 
         X_tgt, feat_names = _load_hust_windows(target_file)
         for row in X_tgt:

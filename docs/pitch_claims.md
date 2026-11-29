@@ -1,0 +1,30 @@
+# F.O.R.G.E. v4.0 — Pitch Claims & Judge Q&A (One-Page Reference)
+
+## (a) Numbers Allowed (Sourced from `docs/benchmark.md` Only)
+- **Pooled Primary HUST (19 features, 3-load rotation, `150.0 s` normal, `84.3%` fault prevalence):**
+  - AUROC: **`0.9663`** (`95%` file-bootstrap CI: `[0.9125, 0.9978]`)
+  - Window FAR (normal): **`7.10%`** (`95%` CI: `[0.84%, 15.58%]`, `27` false episodes in `150.0 s`)
+  - Fault Recall (window): **`93.37%`** (`95%` CI: `[88.69%, 97.39%]`, `82 / 84` fault files detected)
+  - Weakest class: `outer` at **`80.17%`** (`[61.14%, 97.76%]`; missed `O602.mat` and `O802.mat`)
+- **Cross-Bearing Stress Test (Protocol 2):** AUROC `0.9923`, but **`38.27%` window FAR** (`23` episodes in `60.0 s`).
+- **2-Load Coverage (Protocol 3):** Pooled AUROC `0.9628` `[0.8910, 0.9994]`, Normal NAMUR `M` `6.26%`, Normal FAR (`O/F`) `10.18%`, Fault Recall `100.00%`; training on `00+02 → 04` drops `04` NAMUR `M` to `1.81%`.
+
+## (b) Claims NOT to Make
+- Do **not** quote an hourly false-alarm rate (`FA/hr`) — `150.0 s` of normal data is too short.
+- Do **not** quote `100%` secondary/Protocol-3 recall without stating the `38.27%` / `10.18%` normal FAR.
+- Do **not** call the Risk Index (`0–100`) a "probability" or call Z-score attribution a "fault-type classifier".
+- Do **not** claim CfC forecasting, local LLM polishing, fine-tuning, IMS, RAG, Modbus, OPC UA, or real ESP32 hardware are built — they are roadmap items.
+
+## (c) Honest Limitations to State Proactively
+1. Detection is condition-dependent (Rotation 2 FAR = `18.39%`; `O602` and `O802` missed in Rotation 3).
+2. Held-out normal data is small (`150.0 s` total across 15 files).
+3. Thresholds do not transfer across bearing geometries (`38.27%` FAR in cross-bearing test) — per-machine baselines are required.
+4. Multi-sensor `cnc_mill` 133-feature rolling path is **experimental, unbenchmarked** (only HUST 19-feature bearing data is benchmarked).
+
+## (d) Answers to Likely Judge Questions
+- **Zero-label training:** Each part trains an unsupervised `IsolationForest` solely on healthy baseline windows collected from that machine; no failure labels are needed.
+- **Why not an LSTM?** An LSTM requires large labeled or long continuous run-to-failure sequences and heavier inference. Per-part `IsolationForest` + Z-score attribution runs in milliseconds on CPU, needs ~10–20 s of healthy warmup, and explains which features deviated.
+- **Circular evaluation:** All HUST splits are strictly **by file** (never by window), using 3-way train/val/test rotations, validation-calibrated thresholds, and file-level bootstrap CIs.
+- **Hardware readiness:** One `POST /api/ingest` contract accepts simulator, HUST replay, CSV, and `edge/edge_node_sim.py` HTTP streams with device-key auth and timestamp validation.
+- **Offline operation:** Runs 100% locally (FastAPI + SQLite WAL + scikit-learn + React/Three.js); verified in a network-isolated environment with Wi-Fi off.
+- **What is simulated:** The `cnc_mill` multi-part telemetry (`cnc_mill_01..03`) and AI4I 2020 (published synthetic benchmark) are simulated; only the HUST bearing recordings (`hust_6206_replay`) are real lab accelerometer data.

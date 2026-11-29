@@ -35,7 +35,7 @@ pytest -q backend/tests
   python -m data_tools.preprocess_hust
   python -m data_tools.preprocess_ai4i
   ```
-- Without `data/raw/hust/`, the **7 raw-file tests** in `TestTrainTestSplit` (`backend/tests/test_data_tools.py`) skip cleanly with an explicit reason; all core logic (including `TestSyntheticHustFixture`, labeled synthetic) still runs.
+- Without `data/raw/hust/`, the **7 raw-file tests** in `TestTrainTestSplit` (`backend/tests/test_data_tools.py`) skip cleanly with an explicit reason (`65 passed, 7 skipped`); all core logic (including `TestSyntheticHustFixture`, labeled synthetic) still runs.
 
 ## Documentation
 - [docs/data.md](docs/data.md) — Dataset provenance, quality audit, and preprocessing
