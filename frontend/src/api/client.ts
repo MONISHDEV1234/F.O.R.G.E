@@ -20,6 +20,14 @@ export async function fetchAlerts(limit = 50): Promise<AlertRecord[]> {
   return data.alerts ?? []
 }
 
+export async function triggerReplayPreset(
+  preset: 'nominal' | 'inner' | 'outer' | 'ball',
+): Promise<{ machine_id: string; file: string; preset: string }> {
+  const res = await fetch(`/api/stream/replay/${preset}`, { method: 'POST' })
+  if (!res.ok) throw new Error(`POST /api/stream/replay/${preset} failed (${res.status})`)
+  return res.json()
+}
+
 export function inferDataSource(machine: Pick<MachineSummary, 'machine_id' | 'parts'>): DataSourceKind {
   const id = machine.machine_id.toLowerCase()
   if (id.includes('replay') || id.includes('hust') || id.includes('ai4i')) {

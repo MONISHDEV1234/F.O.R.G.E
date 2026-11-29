@@ -37,7 +37,28 @@ export function PartInspectorPanel({
       <div className="flex flex-wrap gap-2">
         <DataSourceBadge source={dataSource} />
         <BaselineCoverageBadge coverage={baselineCoverage} showNote />
+        {part.sensor_health && (
+          <span
+            className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium ${
+              part.sensor_health.healthy
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+            }`}
+          >
+            sensors: {part.sensor_health.healthy ? 'healthy' : 'degraded'}
+          </span>
+        )}
       </div>
+
+      {/* Template Explanation */}
+      {part.explanation && (
+        <div className="rounded-md border border-slate-800 bg-slate-950/70 p-3">
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Template Explanation
+          </div>
+          <p className="text-xs text-slate-200">{part.explanation}</p>
+        </div>
+      )}
 
       {/* Risk Index */}
       <div className="rounded-md border border-slate-800 bg-slate-950/60 p-3">
@@ -116,6 +137,10 @@ export function PartInspectorPanel({
           ))}
         </div>
       </div>
+
+      <p className="text-[11px] text-slate-500 border-t border-slate-800 pt-2">
+        Note: Parts other than the HUST-driven spindle bearing use simulated data.
+      </p>
     </div>
   )
 }

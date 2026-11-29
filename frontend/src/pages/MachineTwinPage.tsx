@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   CartesianGrid,
@@ -10,12 +10,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { fetchMachine, inferDataSource } from '../api/client'
+import { fetchMachine, inferDataSource, triggerReplayPreset } from '../api/client'
 import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
 import { DataSourceBadge } from '../components/DataSourceBadge'
 import { MachineTwin3D } from '../components/MachineTwin3D'
 import { NamurBadge } from '../components/NamurBadge'
 import { PartInspectorPanel } from '../components/PartInspectorPanel'
+import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
 
 interface RiskSample {
@@ -25,22 +26,26 @@ interface RiskSample {
 
 export function MachineTwinPage() {
   const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
   const machineId = id ?? 'cnc_mill_01'
   const selectedPartId = useForgeStore((s) => s.selectedPartId)
   const setSelectedPartId = useForgeStore((s) => s.setSelectedPartId)
   const setSelectedMachineId = useForgeStore((s) => s.setSelectedMachineId)
   const [history, setHistory] = useState<RiskSample[]>([])
+  const [replayMsg, setReplayMsg] = useState<string | null>(null)
 
   useEffect(() => {
     setSelectedMachineId(machineId)
     setHistory([])
   }, [machineId, setSelectedMachineId])
 
-  const { data: machine, isLoading, isError } = useQuery({
+  const { data: polledMachine, isLoading, isError } = useQuery({
     queryKey: ['machine', machineId],
     queryFn: () => fetchMachine(machineId),
-    refetchInterval: 1_500,
+    refetchInterval: 3_000,
   })
+  const { snapshot: streamMachine, connected: sseConnected } = useMachineStream(machineId)
+  const machine = streamMachine ?? polledMachine
 
   const activePart =
     machine?.parts.find((p) => p.part_id === selectedPartId) ?? machine?.parts[0] ?? null
@@ -78,13 +83,52 @@ export function MachineTwinPage() {
           <BaselineCoverageBadge coverage={machine.baseline_coverage} />
         </div>
 
-        <div className="text-right">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400">
-            Machine Risk Index
+        <div className="flex items-center gap-4">
+          <span
+            className={`rounded border px-2 py-0.5 text-[11px] font-mono ${
+              sseConnected
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                : 'border-slate-700 bg-slate-800 text-slate-400'
+            }`}
+          >
+            {sseConnected ? 'SSE live' : 'polling'}
+          </span>
+          <div className="text-right">
+            <div className="text-[11px] uppercase tracking-wider text-slate-400">
+              Machine Risk Index
+            </div>
+            <div className="font-mono text-2xl font-bold text-slate-100">
+              {machine.overall_risk.toFixed(1)}
+            </div>
           </div>
-          <div className="font-mono text-2xl font-bold text-slate-100">
-            {machine.overall_risk.toFixed(1)}
-          </div>
+        </div>
+      </div>
+
+      {/* HUST 6206 Replay Presets (0/200 W baseline -> 400 W replay) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-2">
+        <span className="text-xs text-slate-300">
+          HUST 6206 Replay Presets (baseline 0/200 W → replay 400 W):
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {(['nominal', 'inner', 'outer', 'ball'] as const).map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={async () => {
+                setReplayMsg(`Starting ${preset}…`)
+                const res = await triggerReplayPreset(preset)
+                setReplayMsg(`Replaying ${res.file} on ${res.machine_id}`)
+                if (machineId !== res.machine_id) {
+                  navigate(`/machines/${encodeURIComponent(res.machine_id)}`)
+                  setSelectedPartId('bearing')
+                }
+              }}
+              className="rounded border border-purple-500/40 bg-purple-500/10 px-2.5 py-1 text-xs font-medium capitalize text-purple-200 hover:bg-purple-500/20"
+            >
+              {preset}
+            </button>
+          ))}
+          {replayMsg && <span className="text-xs text-slate-400">{replayMsg}</span>}
         </div>
       </div>
 

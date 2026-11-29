@@ -191,7 +191,7 @@ class MachineBaselineEngine:
             rt = parts.get(part_id)
             if rt is None:
                 return None
-            return self._part_to_dict(rt, baseline_state)
+            return self._part_to_dict(rt, baseline_state, machine_id=machine_id)
 
     def _compute_baseline_coverage(self, parts: dict[str, PartRuntime], baseline_state: str) -> dict:
         """
@@ -242,25 +242,87 @@ class MachineBaselineEngine:
 
     def _build_machine_summary_locked(self, machine_id: str, baseline_state: str) -> dict:
         parts = self._machines.get(machine_id, {})
-        part_dicts = [self._part_to_dict(rt, baseline_state) for rt in parts.values()]
+        part_dicts = [self._part_to_dict(rt, baseline_state, machine_id=machine_id) for rt in parts.values()]
         overall_risk = max((p["risk_ema"] for p in part_dicts), default=0.0)
         overall_namur = worst_namur([rt.namur for rt in parts.values()])
         coverage = self._compute_baseline_coverage(parts, baseline_state)
+        data_source = part_dicts[0]["data_source"] if part_dicts else "simulated"
         return {
             "machine_id": machine_id,
             "overall_risk": round(overall_risk, 2),
             "namur_code": overall_namur.code,
             "namur_label": overall_namur.label,
             "baseline_coverage": coverage,
+            "data_source": data_source,
             "parts": part_dicts,
         }
 
-    def _part_to_dict(self, rt: PartRuntime, baseline_state: str) -> dict:
+    def _feature_group(self, sensor_name: str) -> str:
+        if sensor_name.startswith("env_"):
+            return "envelope"
+        if sensor_name.startswith("fft_band_"):
+            return "fft_band"
+        return "time_domain"
+
+    def _template_explanation(self, rt: PartRuntime, baseline_state: str) -> str:
+        """
+        Deterministic template explanation from attribution + NAMUR state.
+        Never claims a confirmed fault type; for fft_band_4 deviations, uses the
+        prescribed housing-inspection wording.
+        """
+        if baseline_state == "collecting" or not rt.detector.fitted:
+            return f"Collecting healthy baseline windows ({len(rt.train_windows)} windows collected)."
+        if rt.namur.code == "N":
+            return f"Operating within learned healthy baseline (risk index {rt.risk_ema:.1f}/100)."
+        if rt.attribution is None:
+            return f"{rt.spec.label} {rt.namur.label} (risk index {rt.risk_ema:.1f}/100)."
+
+        top_s = rt.attribution.top_sensor
+        top_z = rt.attribution.top_z
+        direction = rt.attribution.direction
+        if top_s.startswith("fft_band_4"):
+            return (
+                f"High-frequency vibration deviating from baseline (z={top_z:+.2f}); "
+                "inspect bearing housing."
+            )
+        if top_s.startswith("env_"):
+            return (
+                f"Envelope-spectrum energy deviating {direction} from baseline "
+                f"({top_s}, z={top_z:+.2f}); inspect {rt.spec.label.lower()}."
+            )
+        return (
+            f"{rt.spec.label}: {top_s} deviating {direction} from baseline "
+            f"(z={top_z:+.2f}); inspect {rt.spec.label.lower()}."
+        )
+
+    def _infer_data_source(self, machine_id: str, rt: PartRuntime) -> str:
+        mid = machine_id.lower()
+        if "replay" in mid or "hust" in mid or rt.spec.data_source == "hust_bearing":
+            return "replay"
+        if "edge" in mid or "live" in mid or "esp32" in mid:
+            return "live node"
+        return "simulated"
+
+    def _part_to_dict(self, rt: PartRuntime, baseline_state: str, machine_id: str = "") -> dict:
+        missing = [s for s in rt.spec.sensors if s not in rt.latest_sensors]
+        sensor_health = {
+            "healthy": len(missing) == 0 and rt.last_ts > 0,
+            "missing_channels": missing,
+            "stale": rt.last_ts == 0,
+        }
+        top_groups: list[str] = []
+        if rt.attribution:
+            for c in rt.attribution.contributions:
+                grp = self._feature_group(c.sensor)
+                if grp not in top_groups:
+                    top_groups.append(grp)
+
         return {
             "part_id": rt.spec.id,
             "label": rt.spec.label,
             "mesh": rt.spec.mesh,
-            "data_source": rt.spec.data_source,
+            "data_source": self._infer_data_source(machine_id, rt),
+            "raw_data_source": rt.spec.data_source,
             "fault_modes": list(rt.spec.fault_modes),
             "camera": rt.spec.camera,
             "fitted": rt.detector.fitted,
@@ -271,7 +333,10 @@ class MachineBaselineEngine:
             "namur_label": rt.namur.label if baseline_state != "collecting" else "Check Function",
             "namur_color": rt.namur.color if baseline_state != "collecting" else NAMUR_DEFINITIONS["C"].color,
             "sensors": dict(rt.latest_sensors),
+            "sensor_health": sensor_health,
+            "top_feature_groups": top_groups,
             "attribution": rt.attribution.to_dict() if rt.attribution else None,
+            "explanation": self._template_explanation(rt, baseline_state),
             "last_ts": rt.last_ts,
             "last_dt": rt.last_dt,
         }
@@ -281,10 +346,7 @@ class MachineBaselineEngine:
         top_sensor = rt.attribution.top_sensor if rt.attribution else None
         direction = rt.attribution.direction if rt.attribution else "high"
         top_z = rt.attribution.top_z if rt.attribution else 0.0
-        explanation = (
-            f"{rt.spec.label} {rt.namur.label} (risk {rt.risk_ema:.0f}/100): "
-            f"{top_sensor} reading is {direction} (z={top_z:+.2f})."
-        )
+        explanation = self._template_explanation(rt, "active")
         try:
             execute(
                 """INSERT INTO alerts

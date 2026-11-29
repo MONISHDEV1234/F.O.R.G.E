@@ -24,11 +24,18 @@ export interface BaselineCoverage {
   note: string
 }
 
+export interface SensorHealth {
+  healthy: boolean
+  missing_channels: string[]
+  stale: boolean
+}
+
 export interface PartHealth {
   part_id: string
   label: string
   mesh: string
   data_source: string
+  raw_data_source?: string
   fault_modes: string[]
   camera: { pos?: number[]; look?: number[] }
   fitted: boolean
@@ -39,7 +46,10 @@ export interface PartHealth {
   namur_label: string
   namur_color: string
   sensors: Record<string, number>
+  sensor_health?: SensorHealth
+  top_feature_groups?: string[]
   attribution: AttributionResult | null
+  explanation?: string
   last_ts: number
   last_dt: number | null
 }
