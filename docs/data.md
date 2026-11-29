@@ -10,12 +10,14 @@
 
 | Field | Value |
 |---|---|
-| **Full name** | HUST Bearing Dataset |
-| **DOI** | [10.17632/cbv7jyx4p9](https://doi.org/10.17632/cbv7jyx4p9) (Mendeley Data) |
+| **Full name** | HUST bearing: a practical dataset for ball bearing fault diagnosis |
+| **Paper** | Nguyen Thuan & Hoang Si Hong, *BMC Research Notes* (2023), DOI: [10.1186/s13104-023-06400-4](https://doi.org/10.1186/s13104-023-06400-4) |
+| **Dataset DOI** | [10.17632/cbv7jyx4p9](https://doi.org/10.17632/cbv7jyx4p9) (Mendeley Data) |
+| **University** | Hanoi University of Science and Technology (HUST) |
 | **License** | CC BY 4.0 |
 | **Nature** | **Real** lab accelerometer recordings of bearing faults — academic testbench, not factory |
 | **Files** | 99 `.mat` files, ~665 MB raw |
-| **Processed output** | `data/processed/hust_features.npz`, ~810 KB |
+| **Processed output** | `data/processed/hust_features.npz` (19 features per 0.1 s window) |
 
 ### 1.1 Sampling rate
 
@@ -74,45 +76,56 @@ No `B4xx` or `IB4xx` files exist. File counts confirm this: N/I/O/IO/OB have 15 
 | `ru` | (N/2, 1) float64 | Secondary channel (possibly encoder). **[OBSERVATION]** |
 | `ru_raw` | (350000, 1) float64 | Raw secondary channel. **[OBSERVATION]** |
 
-### 1.4 Data quality issues
+### 1.4 Data quality issues & sample counts != 512,000
 
-| File | Issue |
-|---|---|
-| `B602.mat` | Corrupted `rpm` variable (mean ≈ −23.7 million). `rpm` ignored; `data` channel OK. |
-| `B602.mat` | Truncated: 319,211 samples (6.23 s instead of 10 s) |
-| `B604.mat` | Truncated: 382,456 samples (7.47 s) |
-| `OB400.mat` | Slightly short: 465,242 samples (9.09 s) |
-| `OB402.mat` | Heavily truncated: 121,082 samples (2.37 s) |
-| `OB404.mat` | Truncated: 283,728 samples (5.54 s) |
-| `OB804.mat` | Half-length: 256,000 samples (5.00 s) |
-| `OB500.mat`, `OB501.mat` | 512,001 samples (1 extra sample, negligible) |
+18 files do not have exactly 512,000 samples (measured directly from `data.shape[0]`):
 
-Truncated files yield fewer windows than standard; they are included with their actual segment count logged in `file_registry`.
+| File | Samples | Duration @ 51,200 Hz | Windows (5,120 / hop 2,560) | Issue |
+|---|---|---|---|---|
+| `B602.mat` | 319,211 | 6.235 s | 123 | Truncated **and** corrupted `rpm` (mean ≈ −23.7M; `rpm` ignored) |
+| `B604.mat` | 382,456 | 7.470 s | 148 | Truncated |
+| `B800.mat` | 338,322 | 6.608 s | 131 | Truncated |
+| `B802.mat` | 389,691 | 7.611 s | 151 | Truncated |
+| `B804.mat` | 209,000 | 4.082 s | 80 | Truncated |
+| `IB600.mat` | 562,001 | 10.977 s | 218 | **Longer recording** (+50,001 samples → +19 windows, explaining 11×199 + 218 = **2,407** `inner_ball` windows) |
+| `IB602.mat`, `IB604.mat` | 512,001 | 10.000 s | 199 | +1 sample |
+| `IO400.mat`, `IO402.mat`, `IO404.mat` | 512,001 | 10.000 s | 199 | +1 sample |
+| `OB400.mat` | 465,242 | 9.087 s | 180 | Truncated |
+| `OB402.mat` | 121,082 | 2.365 s | 46 | Heavily truncated |
+| `OB404.mat` | 283,728 | 5.542 s | 109 | Truncated |
+| `OB500.mat`, `OB502.mat`, `OB504.mat` | 512,001 | 10.000 s | 199 | +1 sample |
+| `OB804.mat` | 256,000 | 5.000 s | 99 | Half-length |
+
+Truncated and extended files are kept with their exact segment count and row slice recorded in `file_registry`.
 
 ### 1.5 Preprocessing
 
 ```
 Script:  data_tools/preprocess_hust.py
-Output:  data/processed/hust_features.npz  (~810 KB)
+Output:  data/processed/hust_features.npz
 
-Windowing:
+Windowing (chosen after empirical comparison against 0.5s and 1.0s in data_tools/compare_hust_features.py):
   Segment:  5,120 samples = 0.100 s at 51,200 Hz (exact)
   Hop:      2,560 samples (50% overlap)
-  Result:   ~199 windows per standard 10-second file
+  Result:   199 windows per standard 10-second file
+  Note:     In compare_hust_features.py, longer windows (0.5s, 1.0s) yielded fewer
+            training windows per file (~39 or ~19 vs 199), which confounded the
+            Isolation Forest boundary; thus the worse 0.5s/1.0s FAR is confounded
+            by training window count, not proof that longer windows are inherently worse.
 
-Feature vector (12 features per window):
-  rms           — √(mean(x²))
-  crest_factor  — peak / rms
-  kurtosis      — 4th standardised moment
-  skewness      — 3rd standardised moment
-  peak_to_peak  — max(x) − min(x)
-  std           — standard deviation
-  shape_factor  — rms / mean(|x|)
-  fft_band_0    — energy in    0 –  1,000 Hz  (DC + sub-harmonic)
-  fft_band_1    — energy in 1,000 –  3,000 Hz  (low freq)
-  fft_band_2    — energy in 3,000 –  6,000 Hz  (mid freq)
-  fft_band_3    — energy in 6,000 – 10,000 Hz  (high freq; bearing fault harmonics)
-  fft_band_4    — energy in 10,000 – 25,600 Hz  (very high freq, up to Nyquist)
+Feature vector (19 features per window):
+  Time-domain (7):
+    rms, crest_factor, kurtosis, skewness, peak_to_peak, std, shape_factor
+  FFT spectrum bands (5, Hz at 51,200 Hz, Nyquist = 25,600 Hz):
+    fft_band_0:      0 –  1,000 Hz  (DC + sub-harmonic)
+    fft_band_1:  1,000 –  3,000 Hz  (low freq)
+    fft_band_2:  3,000 –  6,000 Hz  (mid freq)
+    fft_band_3:  6,000 – 10,000 Hz  (high freq; bearing fault harmonics)
+    fft_band_4: 10,000 – 25,600 Hz  (very high freq, up to Nyquist)
+  Hilbert envelope-spectrum features (7, AC component of |hilbert(x)|):
+    env_kurtosis, env_crest,
+    env_band_0 (5–100 Hz), env_band_1 (100–300 Hz), env_band_2 (300–800 Hz),
+    env_band_3 (800–2,000 Hz), env_band_4 (2,000–5,000 Hz)
 ```
 
 ### 1.6 Class counts (windows)
@@ -128,24 +141,20 @@ Feature vector (12 features per window):
 | outer_ball | OB | 15 | 2,623 |
 | **TOTAL** | | **99** | **18,996** |
 
-Ball and outer_ball are lower because: B/IB skip 6204 (12 not 15 files), and several OB files are truncated.
+`ball` and `outer_ball` are lower due to truncated files (`B602–B804`, `OB400–OB404`, `OB804`) and `ball` omitting 6204; `inner_ball` is 2,407 (> 12×199 = 2,388) because `IB600.mat` has 562,001 samples (218 windows).
 
-### 1.7 Train / test split
+### 1.7 Train / test splits
 
-**Rule: split is by FILE, by bearing model — never by window.**
+**Rule: splits are strictly by FILE, never by window.**
 
-| Set | Files | Description |
-|---|---|---|
-| **Train** | 6 | Normal (N) files, bearing models 6204 + 6205 only: `N400`, `N402`, `N404`, `N500`, `N502`, `N504` |
-| **Test** | 93 | All fault files (I, O, B, IB, IO, OB) + held-out normal files (bearings 6206, 6207, 6208) |
-
-**Why split by bearing model?**
-Train and test use *different physical bearings*, preventing operating-condition leakage.
-A model that memorises 6204 vibration signatures cannot cheat on 6206 test files.
+1. **PRIMARY (per-machine baseline — matches F.O.R.G.E. product):**
+   - For each bearing model separately (`6204`–`6208`), train on `normal` files at loads `00` (0 W) and `02` (200 W), and test on held-out `normal` at load `04` (400 W) plus **all** fault files of that same bearing model.
+2. **SECONDARY (cross-bearing stress test):**
+   - Train on `normal` files of bearings `6204` + `6205` (`N400–N504`, 6 files).
+   - Test on held-out `normal` files of bearings `6206`–`6208` (9 files) plus all fault files (84 files).
 
 **Anti-leakage guarantee:**
-A test (`test_no_file_overlap`, `test_no_window_overlap`) asserts that no filename appears in both
-sets. Since windows are sub-segments of files, mutually exclusive files = mutually exclusive windows.
+Tests (`TestTrainTestSplit` in `backend/tests/test_data_tools.py`) assert zero file overlap and zero window overlap for both protocols.
 
 ---
 

@@ -43,30 +43,36 @@ def get_machine_state(machine_id: str) -> dict:
         return _cache[machine_id].copy()
 
 
-def record_ingest(machine_id: str) -> dict:
+def record_ingest(
+    machine_id: str,
+    ts: float | None = None,
+    channels: dict[str, float] | None = None,
+) -> dict:
     """
     Called once per accepted ingest packet.
-    Advances baseline_pct during 'collecting' phase.
-    Returns current machine state dict.
+    Advances baseline_pct during 'collecting' phase, fits per-part Isolation
+    Forests when warmup completes, and scores live packets once active.
     """
+    from app.ml.baseline import baseline_engine
+
     with _lock:
         if machine_id not in _cache:
             _cache[machine_id] = _load_or_create(machine_id)
 
         state = _cache[machine_id]
+        prev_state = state["baseline_state"]
+        machine_type = state.get("machine_type", "cnc_mill")
 
-        if state["baseline_state"] == "collecting":
-            # Count samples toward warmup target
+        if prev_state == "collecting":
             count = state.get("_sample_count", 0) + 1
             state["_sample_count"] = count
             pct = min(100.0, count / settings.baseline_warmup_samples * 100.0)
             state["baseline_pct"] = pct
 
-            if pct >= 100.0 and state["baseline_state"] == "collecting":
+            if pct >= 100.0:
                 state["baseline_state"] = "trained"
-                log.info("Machine '%s' baseline collection complete — state: trained", machine_id)
+                log.info("Machine '%s' baseline collection complete — fitting models", machine_id)
 
-            # Persist every 10 samples to avoid hammering the DB
             if count % 10 == 0 or state["baseline_state"] == "trained":
                 execute(
                     "UPDATE machine_registry SET baseline_state=?, baseline_pct=? WHERE machine_id=?",
@@ -74,7 +80,25 @@ def record_ingest(machine_id: str) -> dict:
                     commit=True,
                 )
 
-        return state.copy()
+        current_state = state["baseline_state"]
+        result = state.copy()
+
+    # Feed ML pipeline outside _lock so ML lock order is independent
+    if ts is not None and channels is not None:
+        baseline_engine.process_packet(
+            machine_id=machine_id,
+            ts=ts,
+            channels=channels,
+            baseline_state=prev_state,
+            machine_type=machine_type,
+        )
+
+    if prev_state == "collecting" and current_state == "trained":
+        if baseline_engine.fit_machine_baselines(machine_id, machine_type):
+            set_machine_active(machine_id)
+            result["baseline_state"] = "active"
+
+    return result
 
 
 def list_machines() -> list[dict]:

@@ -113,8 +113,8 @@ def ingest(
         )
     get_conn().commit()
 
-    # ── Update machine baseline progress ───────────────────────────────────────
-    updated_state = record_ingest(packet.machine_id)
+    # ── Update machine baseline progress & ML scoring ────────────────────────
+    updated_state = record_ingest(packet.machine_id, ts=packet.ts, channels=packet.channels)
 
     elapsed_ms = (time.monotonic() - t0) * 1000
     if elapsed_ms > 20:

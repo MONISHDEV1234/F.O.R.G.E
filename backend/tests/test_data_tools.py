@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from data_tools.preprocess_hust import (
+    BEARING_MODELS,
     FEATURE_NAMES,
     FS_HZ,
     LABEL_MAP,
@@ -25,6 +26,7 @@ from data_tools.preprocess_hust import (
     SEGMENT_SAMPLES,
     TRAIN_BEARING_MODELS,
     build_file_split,
+    build_primary_splits,
     parse_filename,
     _extract_features_segment,
 )
@@ -109,10 +111,7 @@ class TestFeatureExtraction:
         # 7000 Hz sine → energy should be concentrated in band_3 (6000–10000 Hz)
         seg = self._sine_segment(7000.0)
         feat = _extract_features_segment(seg)
-        # feat[7+3] = fft_band_3 (index 10)
-        band_names  = [n for n in FEATURE_NAMES if n.startswith("fft")]
-        band3_idx   = FEATURE_NAMES.index([n for n in band_names if "6000" in n][0])
-        band_values = feat[7:]   # 5 band values
+        band_values = feat[7:12]   # 5 FFT band values (indices 7..11)
         # Band 3 (6000-10000 Hz) should have the highest energy
         assert band_values[3] == band_values.max(), (
             f"7kHz sine energy not in band3: {band_values}"
@@ -191,6 +190,24 @@ class TestTrainTestSplit:
         # 2 bearing models (6204, 6205) × 3 load conditions = 6 files
         train, _ = split
         assert len(train) == 6, f"Expected 6 train files, got {len(train)}"
+
+    def test_primary_splits_no_overlap_and_same_bearing(self):
+        mat_files = sorted(RAW_HUST.glob("*.mat"))
+        primary = build_primary_splits(mat_files)
+        assert set(primary.keys()) == set(BEARING_MODELS.keys())
+        for b_code, (train_f, test_f) in primary.items():
+            train_names = {f.name for f in train_f}
+            test_names = {f.name for f in test_f}
+            assert not (train_names & test_names), f"Overlap in primary split for {b_code}"
+            assert len(train_f) == 2, f"Expected 2 train normal files for {b_code}, got {len(train_f)}"
+            for f in train_f:
+                p = parse_filename(f.name)
+                assert p[0] == "N" and p[1] == b_code and p[2] in {"00", "02"}
+            for f in test_f:
+                p = parse_filename(f.name)
+                assert p[1] == b_code
+                if p[0] == "N":
+                    assert p[2] == "04"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
