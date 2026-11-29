@@ -30,6 +30,26 @@ export interface SensorHealth {
   stale: boolean
 }
 
+export interface ReplayMeta {
+  active: boolean
+  preset: string
+  file: string
+  bearing_model: string
+  load_w: string
+  fault_type: string
+  baseline_files: string[]
+  fft_bands: Array<{ band: string; energy: number }>
+  waveform: Array<{ i: number; v: number }>
+}
+
+export interface ReplayFileItem {
+  file: string
+  fault_type: string
+  bearing_model: string
+  load_w: string
+  n_segments: number
+}
+
 export interface PartHealth {
   part_id: string
   label: string
@@ -50,6 +70,7 @@ export interface PartHealth {
   top_feature_groups?: string[]
   attribution: AttributionResult | null
   explanation?: string
+  replay_meta?: ReplayMeta | null
   last_ts: number
   last_dt: number | null
 }

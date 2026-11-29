@@ -69,13 +69,13 @@ check_preset() {
   fi
   echo "PASS: POST /api/stream/replay/$preset -> HTTP 200"
 
-  # Wait briefly for replay stream to progress, then read >=2 SSE frames and check NAMUR
+  # Wait briefly for replay stream to progress, then read >=2 SSE frames and check spindle NAMUR
   sleep 4
   if ! "$PYTHON_BIN" - "$BASE_URL" "$expected_namur" "$preset" <<'PY'
 import json, sys, urllib.request
 
 base_url, expected, preset = sys.argv[1], sys.argv[2], sys.argv[3]
-req = urllib.request.Request(f"{base_url}/api/stream/hust_6206_replay")
+req = urllib.request.Request(f"{base_url}/api/stream/cnc_mill_01")
 events = []
 with urllib.request.urlopen(req, timeout=10) as resp:
     for raw in resp:
@@ -90,14 +90,19 @@ if len(events) < 2:
     sys.exit(1)
 
 last = events[-1]
-namur = last.get("namur_code")
-risk = last.get("overall_risk")
-allowed = expected.split("|")
-if namur not in allowed:
-    print(f"FAIL: {preset} SSE NAMUR={namur} (expected {allowed}), risk={risk}")
+spindle = next((p for p in last.get("parts", []) if p.get("part_id") == "spindle"), None)
+if spindle is None:
+    print(f"FAIL: {preset} spindle part missing in SSE payload")
     sys.exit(1)
 
-print(f"PASS: {preset} SSE >=2 events, NAMUR={namur}, risk={risk}")
+namur = spindle.get("namur_code")
+risk = spindle.get("risk_ema")
+allowed = expected.split("|")
+if namur not in allowed:
+    print(f"FAIL: {preset} SSE spindle NAMUR={namur} (expected {allowed}), risk={risk}")
+    sys.exit(1)
+
+print(f"PASS: {preset} SSE >=2 events, spindle NAMUR={namur}, risk={risk}")
 PY
   then
     FAILURES=$((FAILURES + 1))

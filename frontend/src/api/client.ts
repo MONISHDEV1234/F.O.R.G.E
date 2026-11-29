@@ -1,4 +1,4 @@
-import type { AlertRecord, DataSourceKind, MachineSummary } from '../types/forge'
+import type { AlertRecord, DataSourceKind, MachineSummary, ReplayFileItem } from '../types/forge'
 
 export async function fetchMachines(): Promise<MachineSummary[]> {
   const res = await fetch('/api/machines')
@@ -22,10 +22,30 @@ export async function fetchAlerts(limit = 50): Promise<AlertRecord[]> {
 
 export async function triggerReplayPreset(
   preset: 'nominal' | 'inner' | 'outer' | 'ball',
-): Promise<{ machine_id: string; file: string; preset: string }> {
+): Promise<{ machine_id: string; part_id: string; file: string; preset: string }> {
   const res = await fetch(`/api/stream/replay/${preset}`, { method: 'POST' })
   if (!res.ok) throw new Error(`POST /api/stream/replay/${preset} failed (${res.status})`)
   return res.json()
+}
+
+export async function triggerReplayFile(
+  fileName: string,
+): Promise<{ machine_id: string; part_id: string; file: string; preset: string }> {
+  const res = await fetch(`/api/stream/replay/file/${encodeURIComponent(fileName)}`, { method: 'POST' })
+  if (!res.ok) throw new Error(`POST /api/stream/replay/file/${fileName} failed (${res.status})`)
+  return res.json()
+}
+
+export async function stopReplay(): Promise<void> {
+  const res = await fetch('/api/stream/replay/stop', { method: 'POST' })
+  if (!res.ok) throw new Error(`POST /api/stream/replay/stop failed (${res.status})`)
+}
+
+export async function fetchReplayFiles(): Promise<ReplayFileItem[]> {
+  const res = await fetch('/api/stream/replay/files')
+  if (!res.ok) return []
+  const data = await res.json()
+  return data.files ?? []
 }
 
 export function inferDataSource(machine: Pick<MachineSummary, 'machine_id' | 'parts'>): DataSourceKind {

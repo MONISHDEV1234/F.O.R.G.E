@@ -1,18 +1,16 @@
 """
 app/api/stream.py — Server-Sent Events (SSE) live stream + HUST 6206 replay presets.
 
-Endpoints:
-  GET  /api/stream/{machine_id}     — SSE stream of per-part risk index, NAMUR,
-                                      top feature groups, baseline status/coverage,
-                                      sensor-health flags, and data source.
-  POST /api/replay/{preset}         — Replay HUST 6206 preset (nominal|inner|outer|ball)
-                                      at 400 W after ensuring baseline at 0/200 W.
+Drives the 'spindle' part of cnc_mill_01 with the 19-feature HUST PartIsolationForest
+model (baseline learned on N600 + N602 at 0/200 W; replayed on any held-out HUST file),
+while the other 5 parts of cnc_mill_01 continue running simulated nominal telemetry.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import math
 import threading
 import time
 from pathlib import Path
@@ -22,9 +20,8 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
 
-from app.core.db import execute
 from app.ml.baseline import baseline_engine
-from app.services.health_service import _cache as health_cache, get_machine_state, list_machines, record_ingest
+from app.services.health_service import list_machines
 
 router = APIRouter()
 
@@ -34,14 +31,16 @@ REPLAY_PRESETS: dict[str, str] = {
     "outer": "O604.mat",
     "ball": "B604.mat",
 }
+BASELINE_FILES = {"N600.mat", "N602.mat"}
 
 _NPZ_PATH = Path(__file__).resolve().parents[3] / "data" / "processed" / "hust_features.npz"
 _replay_lock = threading.Lock()
 _replay_ts: float = 0.0
 _replay_gen: int = 0
+_spindle_fitted: bool = False
 
 
-def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str]]:
+def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str], dict]:
     if not _NPZ_PATH.exists():
         raise FileNotFoundError(f"Processed HUST NPZ not found at {_NPZ_PATH}")
     d = np.load(str(_NPZ_PATH), allow_pickle=True)
@@ -51,8 +50,38 @@ def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str]]:
         if entry["source_file"] == file_name:
             lbl = entry["fault_type"]
             X = d[f"X_{lbl}"][entry["class_row_start"] : entry["class_row_end"]]
-            return X, feat_names
+            return X, feat_names, entry
     raise FileNotFoundError(f"{file_name} not found in {_NPZ_PATH}")
+
+
+def _window_evidence(row: np.ndarray, feat_names: list[str], entry: dict, preset: str) -> dict:
+    """Build compact FFT band summary + reconstructed 48-sample waveform for live UI evidence."""
+    band_labels = ["0-1k", "1-3k", "3-6k", "6-10k", "10-25.6k"]
+    fft_vals = [float(row[feat_names.index(f"fft_band_{i}_{b}Hz")]) for i, b in enumerate(
+        ["0-1000", "1000-3000", "3000-6000", "6000-10000", "10000-25600"]
+    )]
+    rms = float(row[feat_names.index("rms")])
+    # Deterministic multi-harmonic waveform scaled to RMS and band energies
+    freqs = [1.0, 2.5, 5.0, 8.5, 13.0]
+    tot_e = sum(fft_vals) + 1e-12
+    weights = [math.sqrt(v / tot_e) for v in fft_vals]
+    waveform = []
+    for k in range(48):
+        t = k / 48.0
+        val = rms * sum(w * math.sin(2.0 * math.pi * f * t) for w, f in zip(weights, freqs))
+        waveform.append({"i": k, "v": round(val, 4)})
+
+    return {
+        "active": True,
+        "preset": preset,
+        "file": entry["source_file"],
+        "bearing_model": entry.get("bearing_model", "6206"),
+        "load_w": entry.get("load_w", "400W"),
+        "fault_type": entry.get("fault_type", preset),
+        "baseline_files": sorted(BASELINE_FILES),
+        "fft_bands": [{"band": lbl, "energy": round(val, 5)} for lbl, val in zip(band_labels, fft_vals)],
+        "waveform": waveform,
+    }
 
 
 def _build_stream_payload(machine_id: str) -> dict | None:
@@ -66,6 +95,128 @@ def _build_stream_payload(machine_id: str) -> dict | None:
         "baseline_state": m["baseline_state"],
         "baseline_pct": m["baseline_pct"],
         **summary,
+    }
+
+
+@router.get("/replay/files", summary="List replayable HUST files not used in baseline")
+def list_replay_files() -> dict:
+    if not _NPZ_PATH.exists():
+        return {"files": []}
+    d = np.load(str(_NPZ_PATH), allow_pickle=True)
+    meta = d["metadata"][0]
+    files = [
+        {
+            "file": e["source_file"],
+            "fault_type": e["fault_type"],
+            "bearing_model": e["bearing_model"],
+            "load_w": e["load_w"],
+            "n_segments": e["n_segments"],
+        }
+        for e in meta["file_registry"]
+        if e["source_file"] not in BASELINE_FILES
+    ]
+    return {"files": files}
+
+
+@router.post("/replay/stop", summary="Stop HUST replay and restore simulated spindle")
+def stop_replay() -> dict:
+    global _replay_gen, _spindle_fitted
+    _replay_gen += 1
+    _spindle_fitted = False
+    baseline_engine.clear_hust_spindle("cnc_mill_01")
+    return {"status": "stopped", "machine_id": "cnc_mill_01"}
+
+
+def _run_preset_worker(machine_id: str, target_file: str, preset_label: str, gen: int) -> None:
+    global _replay_ts, _spindle_fitted
+    with _replay_lock:
+        _replay_ts = max(_replay_ts, time.time())
+
+        if not _spindle_fitted:
+            X1, feat_names, _ = _load_hust_windows("N600.mat")
+            X2, _, _ = _load_hust_windows("N602.mat")
+            X_base = np.concatenate([X1, X2], axis=0)
+            baseline_engine.fit_hust_spindle(machine_id, X_base, feat_names)
+            _spindle_fitted = True
+
+        X_tgt, feat_names, entry = _load_hust_windows(target_file)
+        for row in X_tgt:
+            if gen != _replay_gen:
+                return
+            _replay_ts += 0.05
+            meta = _window_evidence(row, feat_names, entry, preset_label)
+            baseline_engine.score_hust_spindle_window(machine_id, _replay_ts, row, feat_names, meta)
+            time.sleep(0.025)
+
+
+@router.post("/replay/file/{file_name}", summary="Replay any held-out HUST file onto cnc_mill_01 spindle")
+def trigger_replay_file(file_name: str) -> dict:
+    global _replay_gen
+    if not _NPZ_PATH.exists():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Processed HUST NPZ not found; run python -m data_tools.preprocess_hust",
+        )
+    if file_name in BASELINE_FILES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{file_name} is part of the training baseline and cannot be replayed as test data",
+        )
+    try:
+        _, _, entry = _load_hust_windows(file_name)
+    except FileNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown HUST file: {file_name}")
+
+    machine_id = "cnc_mill_01"
+    _replay_gen += 1
+    gen = _replay_gen
+    t = threading.Thread(
+        target=_run_preset_worker,
+        args=(machine_id, file_name, entry["fault_type"], gen),
+        daemon=True,
+    )
+    t.start()
+    return {
+        "status": "started",
+        "preset": entry["fault_type"],
+        "file": file_name,
+        "machine_id": machine_id,
+        "part_id": "spindle",
+        "baseline_files": sorted(BASELINE_FILES),
+    }
+
+
+@router.post("/replay/{preset}", summary="Replay HUST 6206 preset (nominal, inner, outer, ball) onto cnc_mill_01 spindle")
+def trigger_replay_preset(preset: str) -> dict:
+    global _replay_gen
+    key = preset.lower()
+    if key not in REPLAY_PRESETS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unknown preset '{preset}'. Choose from: {list(REPLAY_PRESETS.keys())}",
+        )
+    if not _NPZ_PATH.exists():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Processed HUST NPZ not found; run python -m data_tools.preprocess_hust",
+        )
+    target_file = REPLAY_PRESETS[key]
+    machine_id = "cnc_mill_01"
+    _replay_gen += 1
+    gen = _replay_gen
+    t = threading.Thread(
+        target=_run_preset_worker,
+        args=(machine_id, target_file, key, gen),
+        daemon=True,
+    )
+    t.start()
+    return {
+        "status": "started",
+        "preset": key,
+        "file": target_file,
+        "machine_id": machine_id,
+        "part_id": "spindle",
+        "baseline_files": sorted(BASELINE_FILES),
     }
 
 
@@ -84,7 +235,7 @@ async def stream_machine(machine_id: str) -> StreamingResponse:
                 payload = _build_stream_payload(machine_id)
                 if payload is not None:
                     yield f"data: {json.dumps(payload)}\n\n"
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(0.25)
         except asyncio.CancelledError:
             return
 
@@ -93,88 +244,3 @@ async def stream_machine(machine_id: str) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
-
-
-def _run_preset_worker(machine_id: str, target_file: str, gen: int) -> None:
-    global _replay_ts
-    with _replay_lock:
-        _replay_ts = max(_replay_ts, time.time())
-
-        # Ensure machine is registered AND in-memory PartIsolationForest is fitted
-        # (handles fresh DB as well as backend restarts where SQLite has the row
-        # but in-memory baseline_engine was cleared).
-        machines = {m["machine_id"]: m for m in list_machines()}
-        needs_fit = machine_id not in machines
-        if not needs_fit:
-            summary = baseline_engine.get_machine_summary(machine_id, machines[machine_id]["baseline_state"])
-            parts = summary.get("parts", [])
-            needs_fit = not parts or not parts[0].get("fitted", False)
-
-        if needs_fit:
-            from app.core.config import settings
-            orig_warmup = settings.baseline_warmup_samples
-            settings.baseline_warmup_samples = 398
-            try:
-                execute(
-                    """INSERT OR IGNORE INTO machine_registry
-                       (machine_id, machine_type, display_name, baseline_state, baseline_pct)
-                       VALUES (?, ?, ?, 'collecting', 0.0)""",
-                    (machine_id, "hust_bearing", "HUST 6206 Bearing Replay"),
-                    commit=True,
-                )
-                execute(
-                    "UPDATE machine_registry SET baseline_state='collecting', baseline_pct=0.0 WHERE machine_id=?",
-                    (machine_id,),
-                    commit=True,
-                )
-                health_cache.pop(machine_id, None)
-                baseline_engine.reset_machine(machine_id, machine_type="hust_bearing")
-
-                for base_file in ("N600.mat", "N602.mat"):
-                    X_b, feat_names = _load_hust_windows(base_file)
-                    for row in X_b:
-                        if gen != _replay_gen:
-                            return
-                        _replay_ts += 0.05
-                        ch = {name: float(row[j]) for j, name in enumerate(feat_names)}
-                        record_ingest(machine_id, ts=_replay_ts, channels=ch)
-            finally:
-                settings.baseline_warmup_samples = orig_warmup
-
-        X_tgt, feat_names = _load_hust_windows(target_file)
-        for row in X_tgt:
-            if gen != _replay_gen:
-                return
-            _replay_ts += 0.05
-            ch = {name: float(row[j]) for j, name in enumerate(feat_names)}
-            record_ingest(machine_id, ts=_replay_ts, channels=ch)
-            time.sleep(0.025)
-
-
-@router.post("/replay/{preset}", summary="Replay HUST 6206 preset (nominal, inner, outer, ball) at 400 W")
-def trigger_replay_preset(preset: str) -> dict:
-    global _replay_gen
-    key = preset.lower()
-    if key not in REPLAY_PRESETS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unknown preset '{preset}'. Choose from: {list(REPLAY_PRESETS.keys())}",
-        )
-    if not _NPZ_PATH.exists():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Processed HUST NPZ not found; run python -m data_tools.preprocess_hust",
-        )
-    target_file = REPLAY_PRESETS[key]
-    machine_id = "hust_6206_replay"
-    _replay_gen += 1
-    gen = _replay_gen
-    t = threading.Thread(target=_run_preset_worker, args=(machine_id, target_file, gen), daemon=True)
-    t.start()
-    return {
-        "status": "started",
-        "preset": key,
-        "file": target_file,
-        "machine_id": machine_id,
-        "baseline_files": ["N600.mat", "N602.mat"],
-    }

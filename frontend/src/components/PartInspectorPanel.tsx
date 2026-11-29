@@ -23,9 +23,16 @@ export function PartInspectorPanel({
   }
 
   const contributions = part.attribution?.contributions ?? []
+  const partSource: DataSourceKind =
+    part.data_source === 'replay' || part.data_source === 'live node' ? part.data_source : dataSource
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-slate-800 bg-slate-900/80 p-4">
+    <div
+      data-testid="part-inspector-panel"
+      data-part-id={part.part_id}
+      data-namur={part.namur_code}
+      className="flex flex-col gap-4 rounded-lg border border-slate-800 bg-slate-900/80 p-4"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-100">{part.label}</h2>
@@ -35,7 +42,7 @@ export function PartInspectorPanel({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <DataSourceBadge source={dataSource} />
+        <DataSourceBadge source={partSource} />
         <BaselineCoverageBadge coverage={baselineCoverage} showNote />
         {part.sensor_health && (
           <span
