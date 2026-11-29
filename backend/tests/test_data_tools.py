@@ -256,8 +256,10 @@ class TestHustNpz:
 
     def test_sample_waveforms_present(self, npz):
         assert "sample_waveforms" in npz.files
+        assert "sample_window_indices" in npz.files
         assert "waveform_files" in npz.files
-        assert npz["sample_waveforms"].shape == (99, 5120)
+        assert npz["sample_waveforms"].shape == (99, 4, 5120)
+        assert npz["sample_window_indices"].shape == (99, 4)
         assert len(npz["waveform_files"]) == 99
 
     def test_metadata_fields(self, npz):
@@ -294,9 +296,9 @@ class TestHustNpz:
         n_inner = npz["X_inner"].shape[0]
         assert n_ball < n_inner, f"Ball ({n_ball}) should be < inner ({n_inner})"
 
-    def test_npz_size_under_5mb(self):
+    def test_npz_size_under_10mb(self):
         size_mb = NPZ_HUST.stat().st_size / (1024 * 1024)
-        assert size_mb < 5.0, f"NPZ is {size_mb:.2f} MB (>5 MB limit)"
+        assert size_mb < 10.0, f"NPZ is {size_mb:.2f} MB (>10 MB limit)"
 
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -393,7 +393,7 @@ export function MachineTwinPage() {
               </h3>
               <p className="mb-2 text-[11px] text-slate-400">
                 {replayMeta
-                  ? `Real recorded 51.2 kHz excerpt · ${replayMeta.file} (${replayMeta.bearing_model}, ${replayMeta.load_w}; baseline: ${replayMeta.baseline_files.join(', ')})`
+                  ? `Recorded vibration excerpt from ${replayMeta.file}, window ${replayMeta.waveform_window_idx ?? 0} (1,024 samples @ 51.2 kHz)`
                   : 'Start a replay preset to view live HUST vibration'}
               </p>
               <div className="h-32 w-full">
@@ -417,9 +417,13 @@ export function MachineTwinPage() {
 
             <div>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                FFT Band Energy Spectrum (Hz) — Computed Features
+                Computed features per window
               </h3>
-              <p className="mb-2 text-[11px] text-slate-400">5 computed FFT band features up to 25.6 kHz Nyquist</p>
+              <p className="mb-2 text-[11px] text-slate-400">
+                {replayMeta
+                  ? `Window ${replayMeta.window_idx ?? 0} · 5 FFT bands up to 25.6 kHz Nyquist`
+                  : '5 FFT bands up to 25.6 kHz Nyquist'}
+              </p>
               <div className="h-32 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={replayMeta?.fft_bands ?? []}>

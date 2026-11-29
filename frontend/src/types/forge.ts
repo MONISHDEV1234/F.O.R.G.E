@@ -38,6 +38,8 @@ export interface ReplayMeta {
   load_w: string
   fault_type: string
   baseline_files: string[]
+  window_idx?: number
+  waveform_window_idx?: number
   fft_bands: Array<{ band: string; energy: number }>
   waveform: Array<{ i: number; v: number }>
 }

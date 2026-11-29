@@ -40,23 +40,27 @@ _replay_gen: int = 0
 _spindle_fitted: bool = False
 
 
-def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str], dict, np.ndarray | None]:
+def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str], dict, np.ndarray | None, np.ndarray | None]:
     if not _NPZ_PATH.exists():
         raise FileNotFoundError(f"Processed HUST NPZ not found at {_NPZ_PATH}")
     d = np.load(str(_NPZ_PATH), allow_pickle=True)
     meta = d["metadata"][0]
     feat_names = list(meta["feature_names"])
-    real_wf: np.ndarray | None = None
+    real_wfs: np.ndarray | None = None
+    win_idxs: np.ndarray | None = None
     if "sample_waveforms" in d.files and "waveform_files" in d.files:
         wf_files = list(d["waveform_files"])
         if file_name in wf_files:
-            real_wf = d["sample_waveforms"][wf_files.index(file_name)]
+            f_i = wf_files.index(file_name)
+            real_wfs = d["sample_waveforms"][f_i]
+            if "sample_window_indices" in d.files:
+                win_idxs = d["sample_window_indices"][f_i]
 
     for entry in meta["file_registry"]:
         if entry["source_file"] == file_name:
             lbl = entry["fault_type"]
             X = d[f"X_{lbl}"][entry["class_row_start"] : entry["class_row_end"]]
-            return X, feat_names, entry, real_wf
+            return X, feat_names, entry, real_wfs, win_idxs
     raise FileNotFoundError(f"{file_name} not found in {_NPZ_PATH}")
 
 
@@ -65,17 +69,27 @@ def _window_evidence(
     feat_names: list[str],
     entry: dict,
     preset: str,
-    real_wf: np.ndarray | None,
+    window_idx: int,
+    real_wfs: np.ndarray | None,
+    win_idxs: np.ndarray | None,
 ) -> dict:
-    """Build computed 5-band FFT features + real recorded 51.2 kHz waveform excerpt."""
+    """Build computed 5-band FFT features + 1,024-sample real recorded excerpt from nearest stored window."""
     band_labels = ["0-1k", "1-3k", "3-6k", "6-10k", "10-25.6k"]
     fft_vals = [float(row[feat_names.index(f"fft_band_{i}_{b}Hz")]) for i, b in enumerate(
         ["0-1000", "1000-3000", "3000-6000", "6000-10000", "10000-25600"]
     )]
-    if real_wf is not None and len(real_wf) >= 128:
-        waveform = [{"i": k, "v": round(float(real_wf[k]), 4)} for k in range(128)]
-    else:
-        waveform = []
+    waveform: list[dict] = []
+    waveform_win_idx = 0
+    if real_wfs is not None and real_wfs.ndim == 2 and len(real_wfs) > 0:
+        if win_idxs is not None and len(win_idxs) == len(real_wfs):
+            nearest_i = int(np.argmin(np.abs(win_idxs - window_idx)))
+            waveform_win_idx = int(win_idxs[nearest_i])
+        else:
+            nearest_i = 0
+            waveform_win_idx = 0
+        seg = real_wfs[nearest_i]
+        n_pts = min(1024, len(seg))
+        waveform = [{"i": k, "v": round(float(seg[k]), 4)} for k in range(n_pts)]
 
     return {
         "active": True,
@@ -85,6 +99,8 @@ def _window_evidence(
         "load_w": entry.get("load_w", "400W"),
         "fault_type": entry.get("fault_type", preset),
         "baseline_files": sorted(BASELINE_FILES),
+        "window_idx": window_idx,
+        "waveform_window_idx": waveform_win_idx,
         "fft_bands": [{"band": lbl, "energy": round(val, 5)} for lbl, val in zip(band_labels, fft_vals)],
         "waveform": waveform,
     }
@@ -139,18 +155,18 @@ def _run_preset_worker(machine_id: str, target_file: str, preset_label: str, gen
         _replay_ts = max(_replay_ts, time.time())
 
         if not _spindle_fitted:
-            X1, feat_names, _, _ = _load_hust_windows("N600.mat")
-            X2, _, _, _ = _load_hust_windows("N602.mat")
+            X1, feat_names, _, _, _ = _load_hust_windows("N600.mat")
+            X2, _, _, _, _ = _load_hust_windows("N602.mat")
             X_base = np.concatenate([X1, X2], axis=0)
             baseline_engine.fit_hust_spindle(machine_id, X_base, feat_names)
             _spindle_fitted = True
 
-        X_tgt, feat_names, entry, real_wf = _load_hust_windows(target_file)
-        for row in X_tgt:
+        X_tgt, feat_names, entry, real_wfs, win_idxs = _load_hust_windows(target_file)
+        for w_idx, row in enumerate(X_tgt):
             if gen != _replay_gen:
                 return
             _replay_ts += 0.05
-            meta = _window_evidence(row, feat_names, entry, preset_label, real_wf)
+            meta = _window_evidence(row, feat_names, entry, preset_label, w_idx, real_wfs, win_idxs)
             baseline_engine.score_hust_spindle_window(machine_id, _replay_ts, row, feat_names, meta)
             time.sleep(0.025)
 
@@ -169,7 +185,7 @@ def trigger_replay_file(file_name: str) -> dict:
             detail=f"{file_name} is part of the training baseline and cannot be replayed as test data",
         )
     try:
-        _, _, entry, _ = _load_hust_windows(file_name)
+        _, _, entry, _, _ = _load_hust_windows(file_name)
     except FileNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown HUST file: {file_name}")
 

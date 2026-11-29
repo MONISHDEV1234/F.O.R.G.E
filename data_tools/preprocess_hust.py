@@ -263,15 +263,25 @@ def process(raw_dir: Path, out_path: Path, verbose: bool = True) -> None:
     class_data: dict[str, list[np.ndarray]] = {v: [] for v in LABEL_MAP.values()}
     class_row_cursor: dict[str, int] = {v: 0 for v in LABEL_MAP.values()}
     file_registry: list[dict] = []
+    n_sample_wins = 4
     sample_waveforms: list[np.ndarray] = []
+    sample_window_indices: list[np.ndarray] = []
     waveform_files: list[str] = []
 
     for f, prefix, bearing_code, load_code in parsed_files:
         label = LABEL_MAP[prefix]
         matrix, file_meta = mat_to_features(f)
         mat = scipy.io.loadmat(str(f))
-        vib_first = mat["data"].ravel()[:SEGMENT_SAMPLES].astype(np.float32)
-        sample_waveforms.append(vib_first)
+        vib = mat["data"].ravel()
+        hop = SEGMENT_SAMPLES // 2
+        n_seg = matrix.shape[0]
+        win_idxs = np.linspace(0, max(0, n_seg - 1), num=n_sample_wins, dtype=np.int32)
+        wf_stack = np.stack(
+            [vib[int(w) * hop : int(w) * hop + SEGMENT_SAMPLES].astype(np.float32) for w in win_idxs],
+            axis=0,
+        )
+        sample_waveforms.append(wf_stack)
+        sample_window_indices.append(win_idxs)
         waveform_files.append(f.name)
         start_row = class_row_cursor[label]
         end_row = start_row + matrix.shape[0]
@@ -313,6 +323,7 @@ def process(raw_dir: Path, out_path: Path, verbose: bool = True) -> None:
         f"X_{label}": arr for label, arr in class_matrices.items()
     }
     save_dict["sample_waveforms"] = np.stack(sample_waveforms, axis=0)
+    save_dict["sample_window_indices"] = np.stack(sample_window_indices, axis=0)
     save_dict["waveform_files"] = np.array(waveform_files)
     metadata = {
         "source": (
