@@ -1,0 +1,36 @@
+import type { AlertRecord, DataSourceKind, MachineSummary } from '../types/forge'
+
+export async function fetchMachines(): Promise<MachineSummary[]> {
+  const res = await fetch('/api/machines')
+  if (!res.ok) throw new Error(`GET /api/machines failed (${res.status})`)
+  const data = await res.json()
+  return data.machines ?? []
+}
+
+export async function fetchMachine(machineId: string): Promise<MachineSummary> {
+  const res = await fetch(`/api/machines/${encodeURIComponent(machineId)}`)
+  if (!res.ok) throw new Error(`GET /api/machines/${machineId} failed (${res.status})`)
+  return res.json()
+}
+
+export async function fetchAlerts(limit = 50): Promise<AlertRecord[]> {
+  const res = await fetch(`/api/alerts?limit=${limit}`)
+  if (!res.ok) throw new Error(`GET /api/alerts failed (${res.status})`)
+  const data = await res.json()
+  return data.alerts ?? []
+}
+
+export function inferDataSource(machine: Pick<MachineSummary, 'machine_id' | 'parts'>): DataSourceKind {
+  const id = machine.machine_id.toLowerCase()
+  if (id.includes('replay') || id.includes('hust') || id.includes('ai4i')) {
+    return 'replay'
+  }
+  if (id.includes('edge') || id.includes('live') || id.includes('esp32')) {
+    return 'live node'
+  }
+  const sources = new Set((machine.parts ?? []).map((p) => p.data_source))
+  if (sources.has('hust_bearing') && !sources.has('simulated')) {
+    return 'replay'
+  }
+  return 'simulated'
+}

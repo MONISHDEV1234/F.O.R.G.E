@@ -1,12 +1,16 @@
 """
 app/ml/namur.py — NAMUR NE 107 status mapping for industrial diagnostics.
 
-Standard NAMUR NE 107 signals:
-  N — Normal / Healthy           (risk < 35)
-  M — Maintenance Required       (35 <= risk < 55)
-  O — Out of Specification       (55 <= risk < 80)
-  F — Failure                    (risk >= 80)
+Standard NAMUR NE 107 signals mapped from the 0–100 risk index:
+  N — Normal / Healthy           (risk < 35;  z_eff < ~2.77 IQRs above healthy_median)
+  M — Maintenance Required       (35 <= risk < 55; ~2.77–3.74 IQRs above healthy_median)
+  O — Out of Specification       (55 <= risk < 80; ~3.74–5.13 IQRs above healthy_median)
+  F — Failure                    (risk >= 80; >= ~5.13 IQRs above healthy_median)
   C — Check Function / Learning  (baseline collecting or maintenance check)
+
+Note: The fixed cutoffs (35 / 55 / 80) operate on the 0–100 risk index, which
+PartIsolationForest._calibrate_risk() derives from each part's healthy training
+distribution (healthy_median and healthy_iqr).
 """
 
 from __future__ import annotations

@@ -174,16 +174,65 @@ class MachineBaselineEngine:
                 return None
             return self._part_to_dict(rt, baseline_state)
 
+    def _compute_baseline_coverage(self, parts: dict[str, PartRuntime], baseline_state: str) -> dict:
+        """
+        Estimate whether the learned baseline spans a narrow or broad operating range.
+        Helps the UI warn when load/speed changes may trigger false NAMUR M alerts.
+        """
+        if baseline_state == "collecting":
+            return {
+                "status": "collecting",
+                "train_windows": 0,
+                "note": "Baseline collecting healthy windows",
+            }
+        fitted_parts = [rt for rt in parts.values() if rt.detector.fitted]
+        if not fitted_parts:
+            return {
+                "status": "narrow",
+                "train_windows": 0,
+                "note": "No fitted part baselines yet",
+            }
+        min_win = min(len(rt.train_windows) for rt in fitted_parts)
+        # Check relative spread across training windows on the first non-zero feature
+        spreads = []
+        for rt in fitted_parts:
+            X = np.stack(rt.train_windows, axis=0)
+            med = np.median(np.abs(X), axis=0)
+            iqr = np.percentile(X, 95, axis=0) - np.percentile(X, 5, axis=0)
+            rel = iqr / np.maximum(med, 1e-6)
+            spreads.append(float(np.median(rel)))
+        med_spread = float(np.median(spreads)) if spreads else 0.0
+
+        if min_win < 60 or med_spread < 0.05:
+            return {
+                "status": "narrow",
+                "train_windows": min_win,
+                "note": "Baseline saw a narrow operating range; load shifts may raise NAMUR M",
+            }
+        if min_win < 250:
+            return {
+                "status": "partial",
+                "train_windows": min_win,
+                "note": "Partial operating-range coverage; verify across all loads",
+            }
+        return {
+            "status": "broad",
+            "train_windows": min_win,
+            "note": "Baseline spans multiple operating windows/loads",
+        }
+
     def _build_machine_summary_locked(self, machine_id: str, baseline_state: str) -> dict:
         parts = self._machines.get(machine_id, {})
         part_dicts = [self._part_to_dict(rt, baseline_state) for rt in parts.values()]
         overall_risk = max((p["risk_ema"] for p in part_dicts), default=0.0)
         overall_namur = worst_namur([rt.namur for rt in parts.values()])
+        coverage = self._compute_baseline_coverage(parts, baseline_state)
         return {
             "machine_id": machine_id,
             "overall_risk": round(overall_risk, 2),
             "namur_code": overall_namur.code,
             "namur_label": overall_namur.label,
+            "baseline_coverage": coverage,
             "parts": part_dicts,
         }
 

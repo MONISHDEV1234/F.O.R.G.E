@@ -134,7 +134,10 @@ class TestFeatureExtraction:
 # 3. Train/test split — no overlap, correct file membership
 # ══════════════════════════════════════════════════════════════════════════════
 
-@pytest.mark.skipif(not RAW_HUST.exists(), reason="data/raw/hust not present")
+@pytest.mark.skipif(
+    not RAW_HUST.exists(),
+    reason="Requires raw HUST .mat files in data/raw/hust/ (not committed to git)",
+)
 class TestTrainTestSplit:
     @pytest.fixture(scope="class")
     def split(self):
@@ -214,7 +217,10 @@ class TestTrainTestSplit:
 # 4. NPZ output — shape, dtype, metadata integrity
 # ══════════════════════════════════════════════════════════════════════════════
 
-@pytest.mark.skipif(not NPZ_HUST.exists(), reason="run preprocess_hust.py first")
+@pytest.mark.skipif(
+    not NPZ_HUST.exists(),
+    reason="Requires processed data/processed/hust_features.npz (run: python -m data_tools.preprocess_hust)",
+)
 class TestHustNpz:
     @pytest.fixture(scope="class")
     def npz(self):
@@ -291,7 +297,10 @@ class TestHustNpz:
 # 5. AI4I NPZ
 # ══════════════════════════════════════════════════════════════════════════════
 
-@pytest.mark.skipif(not NPZ_AI4I.exists(), reason="run preprocess_ai4i.py first")
+@pytest.mark.skipif(
+    not NPZ_AI4I.exists(),
+    reason="Requires processed data/processed/ai4i_features.npz (run: python -m data_tools.preprocess_ai4i)",
+)
 class TestAi4iNpz:
     @pytest.fixture(scope="class")
     def npz(self):
@@ -361,7 +370,10 @@ class TestGitHygiene:
 # 7. Replay connector
 # ══════════════════════════════════════════════════════════════════════════════
 
-@pytest.mark.skipif(not NPZ_HUST.exists(), reason="run preprocess_hust.py first")
+@pytest.mark.skipif(
+    not NPZ_HUST.exists(),
+    reason="Requires processed data/processed/hust_features.npz (run: python -m data_tools.preprocess_hust)",
+)
 class TestReplayConnector:
     def test_import(self):
         from app.connectors.replay import HustReplayConnector
@@ -472,3 +484,49 @@ class TestReplayConnector:
         # machine_id and device_id must be non-empty strings
         assert pkt.machine_id and isinstance(pkt.machine_id, str)
         assert pkt.device_id and isinstance(pkt.device_id, str)
+
+
+class TestSyntheticHustFixture:
+    """
+    Synthetic vibration fixture (explicitly synthetic, NOT real HUST recordings)
+    so 19-feature extraction, IsolationForest, attribution, and NAMUR mapping
+    are tested even in clean clones without data/raw/hust/ or .npz files.
+    """
+
+    def test_synthetic_19_feature_extraction_and_detection(self):
+        from data_tools.preprocess_hust import FEATURE_NAMES, FS_HZ, SEGMENT_SAMPLES, _extract_features_segment
+        from app.ml.isolation_forest import PartIsolationForest
+        from app.ml.attribution import compute_attribution
+        from app.ml.namur import map_namur
+
+        rng = np.random.default_rng(42)
+        t = np.arange(SEGMENT_SAMPLES) / FS_HZ
+
+        # Synthetic healthy baseline: low-amplitude 25 Hz shaft sine + mild noise
+        X_healthy = np.stack([
+            _extract_features_segment(0.15 * np.sin(2 * np.pi * 25.0 * t) + rng.normal(0, 0.03, SEGMENT_SAMPLES))
+            for _ in range(25)
+        ])
+        assert X_healthy.shape == (25, 19)
+        assert np.isfinite(X_healthy).all()
+
+        # Synthetic fault: impulsive 135 Hz modulation (synthetic bearing-like impulse)
+        fault_sig = (
+            0.15 * np.sin(2 * np.pi * 25.0 * t)
+            + 0.65 * (1.0 + np.sin(2 * np.pi * 135.0 * t)) * np.sin(2 * np.pi * 3500.0 * t)
+            + rng.normal(0, 0.05, SEGMENT_SAMPLES)
+        )
+        x_fault = _extract_features_segment(fault_sig)
+
+        det = PartIsolationForest(n_estimators=100, random_state=42)
+        det.fit(X_healthy, feature_names=FEATURE_NAMES)
+
+        healthy_res = det.score(X_healthy[0])
+        fault_res = det.score(x_fault)
+        assert healthy_res.risk_raw < 35.0
+        assert fault_res.risk_raw >= 55.0
+        assert map_namur(fault_res.risk_raw, "active").code in ("O", "F")
+
+        attr = compute_attribution(x_fault, FEATURE_NAMES, det.scaler.mean_, det.scaler.scale_)
+        assert attr.top_z > 2.0
+        assert attr.top_sensor in FEATURE_NAMES
