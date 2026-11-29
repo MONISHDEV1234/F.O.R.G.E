@@ -195,7 +195,8 @@ class TestHustRealReplayE2E:
 
         summary = run_e2e_replay(save_outputs=False)
         assert summary["model_info"]["fitted"] is True
-        assert summary["model_info"]["train_windows"] == 396
+        assert summary["model_info"]["train_windows"] == 398
+        assert summary["model_info"]["n_features"] == 19
 
         phases = summary["replay_phases"]
         # Held-out normal: 0 persistence alarm episodes

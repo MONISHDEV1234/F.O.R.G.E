@@ -67,7 +67,10 @@ class MachineBaselineEngine:
             parts: dict[str, PartRuntime] = {}
             for p in spec.parts:
                 rt = PartRuntime(spec=p)
-                rt.feature_names = feature_names_for_sensors(p.sensors)
+                if p.data_source == "hust_bearing" and len(p.sensors) == 19:
+                    rt.feature_names = list(p.sensors)
+                else:
+                    rt.feature_names = feature_names_for_sensors(p.sensors)
                 parts[p.id] = rt
             self._machines[machine_id] = parts
         return self._machines[machine_id]
@@ -81,8 +84,12 @@ class MachineBaselineEngine:
         machine_type: str = "cnc_mill",
     ) -> dict:
         """
-        Update rolling buffers for matching parts, collect or score,
+        Update per-part buffers/vectors, collect or score,
         and return updated machine-level summary.
+
+        For parts with data_source == 'hust_bearing' and 19 precomputed HUST
+        features, uses the exact 19-feature vector directly (matching the
+        benchmarked model; no 7-stat rolling expansion).
         """
         with self._lock:
             parts = self._ensure_machine(machine_id, machine_type)
@@ -92,14 +99,26 @@ class MachineBaselineEngine:
                     continue
 
                 rt.latest_sensors.update(part_channels)
-                dt = rt.buffer.push(ts, part_channels)
-                rt.last_ts = ts
-                rt.last_dt = dt
+                use_direct_19 = (
+                    rt.spec.data_source == "hust_bearing"
+                    and len(rt.spec.sensors) == 19
+                    and len(part_channels) == 19
+                )
 
-                if not rt.buffer.ready:
-                    continue
+                if use_direct_19:
+                    dt = (ts - rt.last_ts) if rt.last_ts > 0.0 else None
+                    rt.last_ts = ts
+                    rt.last_dt = dt
+                    feat_vec = np.array([part_channels[s] for s in rt.spec.sensors], dtype=np.float32)
+                    feat_names = list(rt.spec.sensors)
+                else:
+                    dt = rt.buffer.push(ts, part_channels)
+                    rt.last_ts = ts
+                    rt.last_dt = dt
+                    if not rt.buffer.ready:
+                        continue
+                    feat_vec, feat_names = extract_part_features(rt.buffer.samples, rt.spec.sensors)
 
-                feat_vec, feat_names = extract_part_features(rt.buffer.samples, rt.spec.sensors)
                 rt.feature_names = feat_names
 
                 if baseline_state == "collecting":
