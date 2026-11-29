@@ -6,10 +6,10 @@
   ],
   "model_info": {
     "fitted": true,
-    "train_windows": 396,
-    "n_features": 133,
-    "healthy_score_median": -0.11053,
-    "healthy_score_iqr": 0.03757,
+    "train_windows": 398,
+    "n_features": 19,
+    "healthy_score_median": -0.10295,
+    "healthy_score_iqr": 0.04114,
     "machine_baseline_state": "active"
   },
   "baseline_progress_sample": [
@@ -54,40 +54,41 @@
     "normal": {
       "file": "N604.mat",
       "n_windows": 199,
-      "risk_ema_min": 11.44,
-      "risk_ema_median": 31.76,
-      "risk_ema_max": 41.89,
+      "risk_ema_min": 11.09,
+      "risk_ema_median": 18.47,
+      "risk_ema_max": 43.3,
       "persistence_alarm_windows": 0,
       "persistence_episodes": 0,
       "namur_counts": {
-        "N": 142,
-        "M": 57
+        "N": 195,
+        "M": 4
       },
       "attribution_group_counts": {
-        "time_domain": 66,
-        "fft_band": 133
+        "fft_band": 155,
+        "envelope": 21,
+        "time_domain": 23
       },
       "top_attributed_features": [
         {
           "feature": "fft_band_4_10000-25600Hz",
-          "count": 133
+          "count": 135
         },
         {
-          "feature": "kurtosis",
-          "count": 52
+          "feature": "fft_band_3_6000-10000Hz",
+          "count": 19
         },
         {
-          "feature": "std",
-          "count": 14
+          "feature": "skewness",
+          "count": 15
         }
       ]
     },
     "inner": {
       "file": "I604.mat",
       "n_windows": 199,
-      "risk_ema_min": 40.12,
-      "risk_ema_median": 98.83,
-      "risk_ema_max": 98.97,
+      "risk_ema_min": 39.23,
+      "risk_ema_median": 99.55,
+      "risk_ema_max": 99.58,
       "persistence_alarm_windows": 197,
       "persistence_episodes": 1,
       "namur_counts": {
@@ -101,62 +102,61 @@
       "top_attributed_features": [
         {
           "feature": "env_band_1_100-300Hz",
-          "count": 159
+          "count": 139
         },
         {
           "feature": "env_band_2_300-800Hz",
-          "count": 40
+          "count": 60
         }
       ]
     },
     "outer": {
       "file": "O604.mat",
       "n_windows": 199,
-      "risk_ema_min": 88.24,
-      "risk_ema_median": 90.39,
-      "risk_ema_max": 99.16,
+      "risk_ema_min": 94.98,
+      "risk_ema_median": 96.16,
+      "risk_ema_max": 98.65,
       "persistence_alarm_windows": 197,
       "persistence_episodes": 1,
       "namur_counts": {
         "F": 199
       },
       "attribution_group_counts": {
-        "envelope": 40,
-        "fft_band": 159
+        "fft_band": 199
       },
       "top_attributed_features": [
         {
           "feature": "fft_band_4_10000-25600Hz",
-          "count": 159
-        },
-        {
-          "feature": "env_band_2_300-800Hz",
-          "count": 40
+          "count": 199
         }
       ]
     },
     "ball": {
       "file": "B604.mat",
       "n_windows": 148,
-      "risk_ema_min": 91.81,
-      "risk_ema_median": 99.42,
-      "risk_ema_max": 99.54,
+      "risk_ema_min": 97.05,
+      "risk_ema_median": 99.61,
+      "risk_ema_max": 99.67,
       "persistence_alarm_windows": 146,
       "persistence_episodes": 1,
       "namur_counts": {
         "F": 148
       },
       "attribution_group_counts": {
-        "fft_band": 1,
-        "envelope": 147
+        "envelope": 120,
+        "fft_band": 28
       },
       "top_attributed_features": [
         {
           "feature": "env_band_2_300-800Hz",
-          "count": 147
+          "count": 119
         },
         {
           "feature": "fft_band_4_10000-25600Hz",
+          "count": 28
+        },
+        {
+          "feature": "env_band_4_2000-5000Hz",
           "count": 1
         }
       ]

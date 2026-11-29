@@ -126,29 +126,29 @@ In `backend/app/ml/isolation_forest.py` (`PartIsolationForest._calibrate_risk`) 
 1. During `collecting`, `PartIsolationForest.fit(X_healthy)` computes the Isolation Forest anomaly score `s = -decision_function(X_scaled)` across all healthy training windows and stores `healthy_median = median(s)` and `healthy_iqr = max(p75(s) - p25(s), 0.02)`.
 2. Incoming windows are normalized relative to the healthy training distribution via `z_if = (s - healthy_median) / max(healthy_iqr, 0.05)` (combined with bounded RMS Z-score `rms_z` if `rms_z > 2.8`, and capped at `z_eff <= 2.0` when `s < 0`).
 3. The `0–100` **risk index** (a heuristic severity index, **not** a probability) is `100 / (1 + exp(-0.85 * (z_eff - 3.5)))`, smoothed with EMA (`alpha = 0.25`).
-4. `map_namur(risk_ema, baseline_state)` in `backend/app/ml/namur.py` applies fixed cutoffs to this training-distribution-derived `0–100` risk index:
+4. `map_namur(risk_ema, baseline_state)` in `backend/app/ml/namur.py` applies **fixed cutoffs on a risk index calibrated from the training distribution** (`healthy_median` and `healthy_iqr`):
    - `C` (Check Function): `baseline_state == "collecting"`
    - `N` (Normal): `risk_ema < 35` (`z_eff < ~2.77` IQRs above `healthy_median`)
    - `M` (Maintenance Required): `35 <= risk_ema < 55` (`~2.77–3.74` IQRs above `healthy_median`, or sensor fault)
    - `O` (Out of Specification): `55 <= risk_ema < 80` (`~3.74–5.13` IQRs above `healthy_median`)
    - `F` (Failure): `risk_ema >= 80` (`>= ~5.13` IQRs above `healthy_median`)
 
-### 2.2 Baseline Learning & Replay Results (Bearing `6206`)
+### 2.2 Baseline Learning & Replay Results (Bearing `6206`, 19-Feature Direct Model)
 
-- **Baseline learning (`N600.mat` + `N602.mat`, 398 packets):** `baseline_pct` progressed `0.3% → 50.0% → 100.0%` (`collecting → active`), fitting `PartIsolationForest` on `396` rolling windows (`133` features = 19 HUST channels × 7 rolling stats), with `healthy_score_median = -0.11053` and `healthy_score_iqr = 0.03757`.
+- **Baseline learning (`N600.mat` + `N602.mat`, 398 packets):** `baseline_pct` progressed `0.3% → 50.0% → 100.0%` (`collecting → active`), fitting `PartIsolationForest` directly on `398` windows (`19` HUST features — exact match to the benchmarked model; no 7-stat rolling expansion), with `healthy_score_median = -0.10295` and `healthy_score_iqr = 0.04114`.
 - **Persistence rule (`k=3` of last `5` windows with `risk_raw >= 55`):**
 
 | Phase (File) | Windows | `risk_ema` (min / med / max) | Persistence Alarms (`k=3, n=5`) | NAMUR Counts | Attribution Groups | Top Attributed Features |
 |---|---:|---|---|---|---:|---|
-| **Normal (`N604.mat`)** | 199 | `11.44 / 31.76 / 41.89` | `0` windows (`0` episodes) | `N: 142, M: 57` | `fft_band: 133`, `time_domain: 66` | `fft_band_4_10000-25600Hz` (133), `kurtosis` (52), `std` (14) |
-| **Inner (`I604.mat`)** | 199 | `40.12 / 98.83 / 98.97` | `197` windows (`1` episode) | `M: 2, O: 2, F: 195` | `envelope: 199` | `env_band_1_100-300Hz` (159), `env_band_2_300-800Hz` (40) |
-| **Outer (`O604.mat`)** | 199 | `88.24 / 90.39 / 99.16` | `197` windows (`1` episode) | `F: 199` | `fft_band: 159`, `envelope: 40` | `fft_band_4_10000-25600Hz` (159), `env_band_2_300-800Hz` (40) |
-| **Ball (`B604.mat`)** | 148 | `91.81 / 99.42 / 99.54` | `146` windows (`1` episode) | `F: 148` | `envelope: 147`, `fft_band: 1` | `env_band_2_300-800Hz` (147), `fft_band_4_10000-25600Hz` (1) |
+| **Normal (`N604.mat`)** | 199 | `11.09 / 18.47 / 43.30` | `0` windows (`0` episodes) | `N: 195, M: 4` | `fft_band: 155`, `time_domain: 23`, `envelope: 21` | `fft_band_4_10000-25600Hz` (135), `fft_band_3_6000-10000Hz` (19), `skewness` (15) |
+| **Inner (`I604.mat`)** | 199 | `39.23 / 99.55 / 99.58` | `197` windows (`1` episode) | `M: 2, O: 2, F: 195` | `envelope: 199` | `env_band_1_100-300Hz` (139), `env_band_2_300-800Hz` (60) |
+| **Outer (`O604.mat`)** | 199 | `94.98 / 96.16 / 98.65` | `197` windows (`1` episode) | `F: 199` | `fft_band: 199` | `fft_band_4_10000-25600Hz` (199) |
+| **Ball (`B604.mat`)** | 148 | `97.05 / 99.61 / 99.67` | `146` windows (`1` episode) | `F: 148` | `envelope: 120`, `fft_band: 28` | `env_band_2_300-800Hz` (119), `fft_band_4_10000-25600Hz` (28), `env_band_4_2000-5000Hz` (1) |
 
 **Attribution check (un-tuned):**
-- `inner` (`I604`) and `ball` (`B604`) shift overwhelmingly to **envelope** bands (`100–300 Hz` and `300–800 Hz`, `199/199` and `147/148` windows respectively).
-- `outer` (`O604`) shifts primarily to **high-frequency FFT** (`10,000–25,600 Hz`, `159/199` windows) and secondarily to `env_band_2_300-800Hz` (`40/199` windows).
-- Held-out `normal` (`N604`, 400 W) triggers **0 persistence alarms** (`risk_ema` median `31.76`), though `57/199` windows reach `M` (`35–41.89`) due to load shift (`400 W` vs `0 W + 200 W` training), attributed to `fft_band_4` and `kurtosis`.
+- `inner` (`I604`) and `ball` (`B604`) shift primarily to **envelope** bands (`199/199` and `120/148` windows respectively).
+- `outer` (`O604`) shifts `199/199` windows to **high-frequency FFT** (`fft_band_4_10000-25600Hz`).
+- Held-out `normal` (`N604`, 400 W) stays `N` for `195/199` windows (`risk_ema` median `18.47`, `0` persistence alarms), with `4/199` windows reaching `M` (max `43.30`) and `135/199` windows attributed to `fft_band_4_10000-25600Hz` due to the `400 W` load shift.
 
 ---
 
@@ -162,10 +162,10 @@ python -m data_tools.diagnose_hust_caveats
 ### 3.1 Product 133-Feature Rolling Pipeline vs 19-Feature Benchmark
 The live `/api/ingest` pipeline computes 7 rolling statistics (`TimeRollingBuffer(2.0s)`) over each incoming channel (`19 × 7 = 133` features for HUST replay). Benchmarking the exact 133-feature pipeline on the same 3-load rotation (`p99` val-calibrated, `k=3, n=5`):
 - **Pooled 133-feature (`84.3%` prevalence):** AUROC = `0.9625` (`95%` CI: `[0.9191, 0.9928]`), Window FAR = `3.89%` (`7` episodes in `150.0 s`), **Fault Recall = `58.80%`** (`Rot 1: 93.85%`, `Rot 2: 69.51%`, `Rot 3: 13.17%`).
-- **Decision:** Keep the 133-feature rolling pipeline for multi-sensor streaming machines (`cnc_mill`), and report both honestly: on single-bearing HUST with only ~197 training windows per file, `133` features over-constrain the `p99` boundary in Rotation 3 (`13.17%` recall) compared to the `19`-feature model (`93.37%` pooled recall).
+- **Decision:** Switched the HUST product path (`data_source == "hust_bearing"`) to the **19-feature per-window model** so product and benchmark match. The 7-statistic rolling expansion (`133` features) is retained **only** for multi-sensor simulated `cnc_mill` streams and is **experimental, unbenchmarked** (no real `cnc_mill` dataset exists).
 
-### 3.2 Protocol 3 — Baseline Load Coverage (Train on 2 Loads, Test on 3rd)
-Using `PartIsolationForest` on 19 features when training on **2 loads** instead of 1:
+### 3.2 Protocol 3 — Baseline Load Coverage (Train on 2 Loads, Test on 3rd, 19-Feature Pipeline)
+Using `PartIsolationForest` on the **19-feature** pipeline when training on **2 loads** instead of 1:
 
 | Train Loads → Test Load | Prevalence | AUROC `[95% CI]` | Normal NAMUR `M` `[95% CI]` | Normal FAR (`O/F`) `[95% CI]` | Fault Recall (`O/F`) `[95% CI]` |
 |---|---:|---|---|---|---|
@@ -174,7 +174,7 @@ Using `PartIsolationForest` on 19 features when training on **2 loads** instead 
 | `00, 02 → 04` | `84.0%` | `0.9995` `[0.9982, 1.0000]` | `1.81%` `[0.20%, 3.82%]` | `4.02%` `[0.70%, 7.45%]` | `100.00%` `[100.00%, 100.00%]` |
 | **Pooled 2-Load** | `84.3%` | `0.9628` `[0.8910, 0.9994]` | `6.26%` `[1.51%, 13.17%]` | `10.18%` `[2.34%, 21.41%]` | `100.00%` `[100.00%, 100.00%]` |
 
-Training on `00 + 02` drops held-out `04` normal NAMUR `M` rate to `1.81%` (vs `57/199 = 28.6%` in the single-part replay where `04` was unseen during warmup). Training only on loaded runs (`02 + 04`) still struggles on unloaded `00` (`16.18%` `M`, `26.03%` `O/F`).
+> **Note:** Protocol 3 pooled recall of `100.00%` with `10.18%` normal FAR (`O/F`) is **not** evidence of good detection — it reflects the high `26.03%` FAR when `00` (0 W) is held out after training only on loaded runs (`02 + 04`). Training on `00 + 02` drops held-out `04` normal NAMUR `M` rate to `1.81%` and `O/F` FAR to `4.02%`.
 
 ### 3.3 Missed Outer Files Investigation (`O602`, `O802`, `O800`)
 Measured feature means show these files do **not** have weak fault amplitudes:
