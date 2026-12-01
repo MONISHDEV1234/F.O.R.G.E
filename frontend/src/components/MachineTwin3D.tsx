@@ -8,6 +8,15 @@ import type { DataSourceKind, PartHealth } from '../types/forge'
 const DEFAULT_CAM_POS = new THREE.Vector3(2.1, 1.55, 2.35)
 const DEFAULT_CAM_LOOK = new THREE.Vector3(0, 0.45, 0)
 
+const SHORT_LABELS: Record<string, string> = {
+  spindle: 'Spindle',
+  drive_motor: 'Motor',
+  ball_screw: 'Ball Screw',
+  coolant: 'Coolant',
+  tool_holder: 'Tool',
+  electrical_cabinet: 'Cabinet',
+}
+
 const PART_ANCHORS: Record<string, [number, number, number]> = {
   spindle: [0, 0.85, 0.18],
   drive_motor: [-0.45, 0.58, 0.12],
@@ -1038,15 +1047,15 @@ export function MachineTwin3D({
                 select(p.part_id)
               }}
               style={{ opacity: 0, left: 0, top: 0 }}
-              className={`pointer-events-auto absolute flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium shadow-md backdrop-blur-sm transition-colors ${
+              className={`pointer-events-auto absolute flex items-center gap-1 rounded-full border px-1.5 py-[1px] text-[9px] font-medium shadow-sm backdrop-blur-sm transition-colors ${
                 isSel
-                  ? 'border-cyan-400 bg-slate-950/95 text-cyan-100'
+                  ? 'border-sky-400 bg-slate-950/90 text-sky-100'
                   : isFaulty
-                    ? 'border-red-500/70 bg-slate-950/95 text-red-100'
-                    : 'border-slate-700/90 bg-slate-950/85 text-slate-200 hover:border-slate-500'
+                    ? 'border-red-500/80 bg-slate-950/90 text-red-100'
+                    : 'border-slate-700/70 bg-slate-950/70 text-slate-200 hover:border-slate-500'
               }`}
             >
-              <span className="relative flex h-2 w-2">
+              <span className="relative flex h-1.5 w-1.5">
                 {isFaulty && (
                   <span
                     className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
@@ -1054,13 +1063,13 @@ export function MachineTwin3D({
                   />
                 )}
                 <span
-                  className="relative inline-flex h-2 w-2 rounded-full"
+                  className="relative inline-flex h-1.5 w-1.5 rounded-full"
                   style={{ backgroundColor: p.namur_color }}
                 />
               </span>
-              <span className="whitespace-nowrap">{p.label}</span>
-              <span className="font-mono text-[10px] text-slate-300">
-                {p.namur_code} · {p.risk_ema.toFixed(0)}
+              <span className="whitespace-nowrap">{SHORT_LABELS[p.part_id] ?? p.label}</span>
+              <span className="font-mono text-[9px] text-slate-300">
+                {p.namur_code}·{p.risk_ema.toFixed(0)}
               </span>
             </button>
           )
