@@ -1,0 +1,14 @@
+{
+  "base_model_path": "SET_TO_LOCALLY_STAGED_MODEL_AFTER_USER_PICK",
+  "output_dir": "artifacts/explain/lora_adapter",
+  "dataset": "artifacts/explain/synthetic_explanations.jsonl",
+  "seed": 42,
+  "epochs": 3,
+  "batch_size": 2,
+  "gradient_accumulation_steps": 8,
+  "learning_rate": 0.0002,
+  "max_length": 1024,
+  "lora_rank": 8,
+  "lora_alpha": 16,
+  "lora_dropout": 0.05
+}
