@@ -565,7 +565,7 @@ export function MachineTwinPage() {
                   ? DEMO_STEPS[demoStepIdx].caption
                   : replayError ??
                     (selectedScenario === 'unbalance' || selectedScenario === 'misalignment'
-                      ? `${replayMsg ? replayMsg + ' · ' : ''}Detection on this class: see docs/benchmark.md §5 (weak on horizontal misalignment & speed extrapolation).`
+                      ? `${replayMsg ? replayMsg + ' · ' : ''}Not reliably detected by the current features (see docs/benchmark.md)`
                       : replayMsg)}
               </p>
             )}

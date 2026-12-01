@@ -52,5 +52,5 @@ Open `http://localhost:5173` in the browser. (If the backend is unavailable, ope
 - Do **not** quote an hourly false-alarm rate (`FA/hr`) — `150.0 s` of normal data is too short.
 - Do **not** quote `100%` secondary/Protocol-3 recall without stating the `38.27%` / `10.18%` normal FAR.
 - Do **not** call the Risk Index a "probability" or claim Z-score attribution is a "fault-type classifier".
-- Do **not** claim MaFaulDa or AI4I 2020 are benchmarked with the same AUROC/FAR study as HUST (`docs/benchmark.md` covers HUST only).
+- Do **not** claim MaFaulDa or AI4I 2020 are reliably detected like HUST — AI4I 2020 is unbenchmarked synthetic data, and MaFaulDa is **not reliably detected by the current features** (`docs/benchmark.md` §5; earlier `b4fb683`/`611b028` numbers are superseded).
 - Do **not** claim CfC forecasting, local LLM polishing, fine-tuning, IMS, RAG, Modbus, OPC UA, or real ESP32 hardware are built — they are roadmap items.

@@ -214,11 +214,12 @@ def extract_sync_features(
     )
 
 
-def _select_evenly(items: list[str], limit: int | None) -> list[str]:
+def _select_random_seeded(items: list[str], limit: int | None, seed: int = 42) -> list[str]:
     if limit is None or len(items) <= limit:
         return items
-    idx = np.linspace(0, len(items) - 1, limit, dtype=int)
-    return [items[i] for i in idx]
+    rng = np.random.default_rng(seed)
+    chosen = sorted(int(i) for i in rng.choice(len(items), size=limit, replace=False))
+    return [items[i] for i in chosen]
 
 
 def _process_csv_bytes(
@@ -263,7 +264,7 @@ def _process_csv_bytes(
     return X_base, X_sync, excerpts, wf_pick.astype(np.int32), f_shaft, tach_err
 
 
-def build_mafaulda_npz(raw_dir: Path, out_path: Path, max_fault_files: int = 24) -> None:
+def build_mafaulda_npz(raw_dir: Path, out_path: Path, max_fault_files: int = 24, seed: int = 42) -> None:
     """Process MaFaulDa zip archives into a compact NPZ with base (19) and shaft-sync (30) features."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     arrays: dict[str, np.ndarray] = {}
@@ -281,7 +282,7 @@ def build_mafaulda_npz(raw_dir: Path, out_path: Path, max_fault_files: int = 24)
         with zipfile.ZipFile(zpath, "r") as zf:
             csv_names = sorted(n for n in zf.namelist() if n.lower().endswith(".csv"))
             if fault_type != "normal":
-                csv_names = _select_evenly(csv_names, max_fault_files)
+                csv_names = _select_random_seeded(csv_names, max_fault_files, seed=seed)
 
             base_list: list[np.ndarray] = []
             sync_list: list[np.ndarray] = []
@@ -337,6 +338,9 @@ def build_mafaulda_npz(raw_dir: Path, out_path: Path, max_fault_files: int = 24)
         "channel_name": "underhang_radial",
         "feature_names": FEATURE_NAMES,
         "sync_feature_names": SYNC_FEATURE_NAMES,
+        "selection_method": "random_without_replacement",
+        "selection_seed": seed,
+        "max_fault_files": max_fault_files,
         "tach_failures": tach_failures,
         "file_registry": file_registry,
     }
@@ -351,8 +355,9 @@ def main() -> None:
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw/mafaulda"))
     parser.add_argument("--out", type=Path, default=Path("data/processed/mafaulda_features.npz"))
     parser.add_argument("--max-fault-files", type=int, default=24)
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
-    build_mafaulda_npz(args.raw_dir, args.out, max_fault_files=args.max_fault_files)
+    build_mafaulda_npz(args.raw_dir, args.out, max_fault_files=args.max_fault_files, seed=args.seed)
 
 
 if __name__ == "__main__":

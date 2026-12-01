@@ -201,24 +201,71 @@ Using documented HUST bearing geometry (`docs/data.md`, `1,500 RPM` = `25.0 Hz` 
 
 ## 5. MaFaulDa Rotating-Machinery Benchmark (Side-by-Side: `base_19` vs `sync_30`)
 
+> **Split sensitivity warning:** MaFaulDa detection results **swing strongly with how the files are split** (e.g., AUROC `0.9060` when normal speeds are interleaved vs `0.4302` when normal speeds are held out by band), so **no single number should be quoted**.
+
 **Reproduce command (run from repo root with `backend/venv` activated, requires local `data/processed/mafaulda_features.npz`):**
 ```bash
+python -m data_tools.preprocess_mafaulda --max-fault-files 24 --seed 42
 python -m data_tools.benchmark_mafaulda
 ```
 
-- **Tachometer verification:** Rising-edge midpoint detection with `5 ms` debounce on column `0` succeeded on all `85/85` processed files (`tach_failures = 0`).
+### 5.1 Detector & Sampling Methodology
+- **Detector:** Both `data_tools/evaluate_hust.py` (HUST) and `data_tools/benchmark_mafaulda.py` (MaFaulDa) use `StandardScaler` + `IsolationForest(n_estimators=200, random_state=42)` with validation percentile-`q` calibration. *(An earlier summary mistakenly referred to MaFaulDa as using a Mahalanobis detector; no Mahalanobis detector was used. Note also that the live `PartIsolationForest` class in `backend/app/ml/isolation_forest.py` uses `n_estimators=150, contamination=0.02`, a zero-variance `scale_ < 1e-6` guard, and `rms_z` risk mapping.)*
+- **File selection & sampling limitation:** The raw MaFaulDa archives contain `49` `normal`, `333` `imbalance`, and `197` `horizontal_misalignment` CSV files. To keep the processed NPZ compact, `preprocess_mafaulda.py` processes all `49/49` `normal` files and samples **`24 / 333` `imbalance` + `24 / 197` `horizontal_misalignment` files** (`97` files total) **randomly without replacement (`seed=42`)**. Because only `7.2%` of `imbalance` and `12.2%` of `horizontal_misalignment` files are sampled, fault-class metrics carry sampling variance.
+- **Tachometer verification:** Rising-edge midpoint detection with `5 ms` debounce on column `0` succeeded on all `97/97` processed files (`tach_failures = 0`).
 - **Feature sets compared:**
   - `base_19`: original 19 bearing-oriented features (`0.100 s` window at `50,000 Hz`, col 2 `underhang_radial`).
   - `sync_30`: `base_19` + 11 shaft-synchronous & `<500 Hz` features (`1x/2x/3x` underhang, `1x/2x` overhang, `1x` cross-location phase `cos/sin`, and 4 bands `<500 Hz` from a `0.500 s` Hann context).
 
-| Protocol & Feature Set | Prevalence | Val `(q, k, n)` | AUROC `[95% CI]` | Window FAR `[95% CI]` | Normal Episodes | Fault Recall `[95% CI]` | `imbalance` Recall | `horizontal_misalignment` Recall |
+### 5.2 Reconciliation With Earlier / Superseded Numbers
+- **Superseded commit `b4fb683` (`AUROC 0.9060`, `Recall 45.50%`, `Window FAR 4.67%`, `base_19`):**
+  - Used deterministic `_select_evenly` (`np.linspace`) yielding `18` `imbalance` + `18` `horizontal_misalignment` + `49` `normal` files.
+  - Its `split_by_rotation_speed` **interleaved** `normal` speeds (`idx % 3`: `17f` train, `16f` val, `16f` test across `12.288–61.44 Hz`) while putting the lowest `1/3` of fault speeds (`12f`) in val and the upper `2/3` (`24f`) in test.
+- **Superseded commit `611b028` (`AUROC 0.4616`, `Recall 19.91%`, `Window FAR 4.28%` on P1; `AUROC 0.8555` / `0.8845` on P2):**
+  - Still used the unseeded `18 + 18` `_select_evenly` NPZ, and Protocol 1 (`split_extrapolation`) changed `normal` to **contiguous speed thirds** (`16f` train `12.288–27.4432 Hz`, `16f` val `28.8768–43.6224 Hz`, `17f` test `44.6464–61.44 Hz`), forcing extrapolation to unseen higher normal speeds.
+  - Both `b4fb683` and `611b028` are **superseded** by the `seed=42` (`49n + 24i + 24h`) benchmark below, which also flags unusable operating points (`> 3` false-alarm episodes in `80–85 s` of held-out normal data).
+
+<details>
+<summary>Exact file lists: superseded <code>b4fb683</code> split vs current <code>seed=42</code> Protocol 1 &amp; Protocol 2 splits</summary>
+
+**Superseded `b4fb683` (`18 + 18`, interleaved normal + contiguous fault):**
+- `train (17)`: `normal/12.288.csv`, `15.1552`, `18.432`, `21.7088`, `24.576`, `27.4432`, `30.72`, `33.5872`, `36.4544`, `39.3216`, `42.3936`, `45.4656`, `48.9472`, `52.4288`, `55.7056`, `58.7776`, `61.44`
+- `val (28)`: `normal/13.1072`, `16.1792`, `19.6608`, `22.3232`, `25.6`, `28.8768`, `31.744`, `34.2016`, `37.6832`, `40.3456`, `43.6224`, `46.2848`, `49.5616`, `53.8624`, `56.7296`, `59.5968`; `imbalance/10g/13.9264`, `20g/14.336`, `30g/14.9504`, `6g/21.7088`, `25g/22.9376`, `15g/23.3472`; `horizontal-misalignment/0.5mm/12.288`, `2.0mm/13.5168`, `1.5mm/16.7936`, `1.0mm/19.6608`, `0.5mm/23.552`, `2.0mm/25.6`
+- `test (40)`: `normal/14.336`, `17.2032`, `20.2752`, `23.552`, `26.624`, `29.4912`, `32.9728`, `35.4304`, `38.2976`, `41.7792`, `44.6464`, `47.7184`, `51.8144`, `54.6816`, `57.9584`, `60.416`; `imbalance/35g/26.0096`, `10g/32.768`, `20g/34.6112`, `30g/34.816`, `6g/41.3696`, `25g/42.5984`, `15g/44.4416`, `35g/46.6944`, `20g/53.6576`, `10g/53.8624`, `30g/54.0672`, `6g/62.0544`; `horizontal-misalignment/1.5mm/29.696`, `1.0mm/31.1296`, `0.5mm/35.2256`, `2.0mm/36.2496`, `1.5mm/40.5504`, `1.0mm/42.3936`, `0.5mm/46.8992`, `2.0mm/48.128`, `1.5mm/52.6336`, `1.0mm/54.272`, `0.5mm/58.1632`, `2.0mm/60.8256`
+
+**Current `seed=42` Protocol 1 (`split_extrapolation`, `49n + 24i + 24h`):**
+- `train (16)`: `normal/12.288.csv`, `13.1072`, `14.336`, `15.1552`, `16.1792`, `17.2032`, `18.432`, `19.6608`, `20.2752`, `21.7088`, `22.3232`, `23.552`, `24.576`, `25.6`, `26.624`, `27.4432`
+- `val (32)`: `normal/28.8768`, `29.4912`, `30.72`, `31.744`, `32.9728`, `33.5872`, `34.2016`, `35.4304`, `36.4544`, `37.6832`, `38.2976`, `39.3216`, `40.3456`, `41.7792`, `42.3936`, `43.6224`; `imbalance/35g/13.7216`, `25g/15.7696`, `35g/18.432`, `30g/23.7568`, `15g/25.8048`, `35g/28.4672`, `15g/29.696`, `25g/32.3584`; `horizontal-misalignment/2.0mm/12.288`, `2.0mm/17.408`, `2.0mm/25.6`, `0.5mm/26.8288`, `0.5mm/29.2864`, `1.5mm/29.696`, `1.0mm/34.6112`, `0.5mm/36.6592`
+- `test (49)`: `normal/44.6464`, `45.4656`, `46.2848`, `47.7184`, `48.9472`, `49.5616`, `51.8144`, `52.4288`, `53.8624`, `54.6816`, `55.7056`, `56.7296`, `57.9584`, `58.7776`, `59.5968`, `60.416`, `61.44`; `imbalance/25g/34.6112`, `25g/35.4304`, `6g/37.6832`, `20g/39.936`, `30g/41.3696`, `10g/41.7792`, `6g/42.5984`, `35g/43.6224`, `6g/44.4416`, `10g/44.6464`, `35g/48.7424`, `20g/52.224`, `30g/52.6336`, `20g/54.8864`, `10g/55.9104`, `30g/57.5488`; `horizontal-misalignment/1.0mm/39.5264`, `1.5mm/40.5504`, `2.0mm/41.5744`, `2.0mm/43.008`, `2.0mm/44.032`, `2.0mm/46.4896`, `0.5mm/47.7184`, `1.0mm/48.128`, `0.5mm/48.3328`, `1.5mm/48.5376`, `1.5mm/49.3568`, `1.5mm/50.5856`, `1.5mm/56.5248`, `2.0mm/57.344`, `1.0mm/58.368`, `1.0mm/60.0064`
+
+**Current `seed=42` Protocol 2 (`split_interleaved`, `49n + 24i + 24h`):**
+- `train (17)`: `normal/12.288`, `15.1552`, `18.432`, `21.7088`, `24.576`, `27.4432`, `30.72`, `33.5872`, `36.4544`, `39.3216`, `42.3936`, `45.4656`, `48.9472`, `52.4288`, `55.7056`, `58.7776`, `61.44`
+- `val (32)`: `normal/13.1072`, `16.1792`, `19.6608`, `22.3232`, `25.6`, `28.8768`, `31.744`, `34.2016`, `37.6832`, `40.3456`, `43.6224`, `46.2848`, `49.5616`, `53.8624`, `56.7296`, `59.5968`; `imbalance/35g/13.7216`, `30g/23.7568`, `15g/29.696`, `25g/35.4304`, `30g/41.3696`, `35g/43.6224`, `35g/48.7424`, `20g/54.8864`; `horizontal-misalignment/2.0mm/12.288`, `0.5mm/26.8288`, `1.0mm/34.6112`, `1.5mm/40.5504`, `2.0mm/44.032`, `1.0mm/48.128`, `1.5mm/49.3568`, `2.0mm/57.344`
+- `test (48)`: `normal/14.336`, `17.2032`, `20.2752`, `23.552`, `26.624`, `29.4912`, `32.9728`, `35.4304`, `38.2976`, `41.7792`, `44.6464`, `47.7184`, `51.8144`, `54.6816`, `57.9584`, `60.416`; `imbalance/25g/15.7696`, `35g/18.432`, `15g/25.8048`, `35g/28.4672`, `25g/32.3584`, `25g/34.6112`, `6g/37.6832`, `20g/39.936`, `10g/41.7792`, `6g/42.5984`, `6g/44.4416`, `10g/44.6464`, `20g/52.224`, `30g/52.6336`, `10g/55.9104`, `30g/57.5488`; `horizontal-misalignment/2.0mm/17.408`, `2.0mm/25.6`, `0.5mm/29.2864`, `1.5mm/29.696`, `0.5mm/36.6592`, `1.0mm/39.5264`, `2.0mm/41.5744`, `2.0mm/43.008`, `2.0mm/46.4896`, `0.5mm/47.7184`, `0.5mm/48.3328`, `1.5mm/48.5376`, `1.5mm/50.5856`, `1.5mm/56.5248`, `1.0mm/58.368`, `1.0mm/60.0064`
+
+</details>
+
+### 5.3 Current Valid Results (`seed=42`, `49n + 24i + 24h`) & Operating-Point Usability
+
+Any operating point with `> 3` false-alarm episodes in `80.0 s–85.0 s` of held-out normal data is flagged **`UNUSABLE`** and must not be presented as a valid operating result.
+
+| Protocol & Feature Set | Prevalence | Val-Selected `(q, k, n)` | Usability | AUROC `[95% CI]` | Window FAR `[95% CI]` | Normal Episodes | Fault Recall `[95% CI]` | `imbalance` Recall | `horizontal_misalignment` Recall |
+|---|---|---|---|---|---|---|---|---|---|
+| **P1 Disjoint (`base_19`)** | `65.3%` | `p99, k=3, n=5` | **UNUSABLE** (`8` eps) | `0.4302` `[0.3110, 0.5553]` | `4.28%` `[2.02%, 6.65%]` | `8` in `85.0 s` | `19.13%` `[11.17%, 28.38%]` (`14/32`) | `21.53%` `[12.75%, 31.50%]` | `16.73%` `[2.27%, 31.94%]` |
+| **P1 Disjoint (`sync_30`)** | `65.3%` | `p99, k=5, n=8` | **USABLE** (`1` ep) | `0.3336` `[0.2262, 0.4546]` | `1.72%` `[0.42%, 3.57%]` | `1` in `85.0 s` | `6.16%` `[2.65%, 10.39%]` (`2/32`) | `11.17%` `[4.67%, 18.44%]` | `1.14%` `[0.13%, 2.34%]` |
+| **P2 Interleaved (`base_19`)** | `66.7%` | `p90, k=1, n=1` | **UNUSABLE** (`82` eps) | `0.8702` `[0.7612, 0.9521]` | `18.75%` `[6.94%, 32.70%]` | `82` in `80.0 s` | `73.17%` `[59.59%, 85.48%]` (`31/32`) | `79.17%` `[60.42%, 95.14%]` | `67.17%` `[49.24%, 84.60%]` |
+| **P2 Interleaved (`sync_30`)** | `66.7%` | `p90, k=5, n=8` | **UNUSABLE** (`12` eps) | `0.8861` `[0.7880, 0.9643]` | `18.18%` `[5.62%, 31.88%]` | `12` in `80.0 s` | `76.58%` `[64.04%, 89.11%]` (`27/32`) | `89.84%` `[75.25%, 98.94%]` | `63.32%` `[40.90%, 82.58%]` |
+
+#### All Swept Operating Points (Held-Out Test Normal Episodes)
+
+| Protocol & Features | `p90 (k=3,5)` | `p90 (k=5,8)` | `p95 (k=3,5)` | `p95 (k=5,8)` | `p97.5 (k=3,5)` | `p97.5 (k=5,8)` | `p99 (k=3,5)` | `p99 (k=5,8)` |
 |---|---|---|---|---|---|---|---|---|
-| **P1 Disjoint Speeds (`base_19`)** | `58.5%` | `p99, k=3, n=5` | `0.4616` `[0.3168, 0.6110]` | `4.28%` `[2.08%, 6.71%]` | `8` in `85.0 s` | `19.91%` `[11.78%, 29.04%]` (`13/24`) | `31.73%` `[22.14%, 41.75%]` | `8.08%` `[0.34%, 20.88%]` |
-| **P1 Disjoint Speeds (`sync_30`)** | `58.5%` | `p99, k=5, n=8` | `0.3426` `[0.2124, 0.4737]` | `1.72%` `[0.42%, 3.45%]` | `1` in `85.0 s` | `5.13%` `[1.73%, 9.22%]` (`0/24`) | `10.10%` `[4.04%, 17.17%]` | `0.17%` `[0.00%, 0.42%]` |
-| **P2 Interleaved (`base_19`)** | `60.0%` | `p90, k=2, n=3` | `0.8555` `[0.7440, 0.9430]` | `18.75%` `[7.20%, 33.15%]` | `50` in `80.0 s` | `69.78%` `[55.05%, 84.14%]` (`23/24`) | `78.96%` `[58.42%, 96.97%]` | `60.61%` `[37.29%, 82.67%]` |
-| **P2 Interleaved (`sync_30`)** | `60.0%` | `p99, k=5, n=8` | `0.8845` `[0.7778, 0.9624]` | `5.11%` `[0.00%, 13.57%]` | `6` in `80.0 s` | `37.46%` `[20.36%, 55.94%]` (`10/24`) | `60.69%` `[33.33%, 85.69%]` | `14.23%` `[1.18%, 33.84%]` |
+| **P1 `base_19` (`85.0 s`)** | `83` **UNUSABLE** | `61` **UNUSABLE** | `83` **UNUSABLE** | `40` **UNUSABLE** | `32` **UNUSABLE** | `13` **UNUSABLE** | `8` **UNUSABLE** | `0` **USABLE** (`19.13%` rec, `9/32`) |
+| **P1 `sync_30` (`85.0 s`)** | `82` **UNUSABLE** | `49` **UNUSABLE** | `52` **UNUSABLE** | `29` **UNUSABLE** | `11` **UNUSABLE** | `5` **UNUSABLE** | `3` **USABLE** (`6.16%`, `7/32`) | `1` **USABLE** (`6.16%`, `2/32`) |
+| **P2 `base_19` (`80.0 s`)** | `33` **UNUSABLE** | `16` **UNUSABLE** | `10` **UNUSABLE** | `4` **UNUSABLE** | `6` **UNUSABLE** | `3` **USABLE** (`38.04%`, `15/32`) | `11` **UNUSABLE** | `7` **UNUSABLE** |
+| **P2 `sync_30` (`80.0 s`)** | `24` **UNUSABLE** | `12` **UNUSABLE** | `15` **UNUSABLE** | `8` **UNUSABLE** | `9` **UNUSABLE** | `3` **USABLE** (`48.96%`, `20/32`) | `9` **UNUSABLE** | `6` **UNUSABLE** |
 
 > **Honest conclusions:**
-> 1. **Speed extrapolation fails (Protocol 1):** Both `base_19` (`AUROC 0.4616`) and `sync_30` (`AUROC 0.3426`) perform below chance when trained on low speeds and tested on unseen higher speeds.
-> 2. **No proven improvement from `sync_30` (Protocol 2):** AUROC CIs overlap (`[0.7440, 0.9430]` vs `[0.7778, 0.9624]`). Under `p99` calibration, `sync_30` reduces FAR (`5.11%` vs `18.75%`) but drops `horizontal_misalignment` recall to **`14.23%`** (`[1.18%, 33.84%]`).
-> 3. **Bearing-oriented baseline:** The 19-feature set was designed for bearings, and adding shaft-synchronous features to an unsupervised `IsolationForest` does not resolve misalignment or cross-speed generalization.
+> 1. **Speed extrapolation fails (Protocol 1):** Both `base_19` (`AUROC 0.4302`) and `sync_30` (`AUROC 0.3336`) perform below chance when trained on low speeds and tested on unseen higher speeds.
+> 2. **Almost all operating points are unusable or weak:** On Protocol 2, the validation-selected `p90` points produce `82` (`base_19`) and `12` (`sync_30`) false episodes in `80.0 s` (**UNUSABLE**). At the only `<= 3`-episode operating point (`p97.5, k=5, n=8`, `3` episodes in `80.0 s`), window fault recall is only `38.04%` (`base_19`) and `48.96%` (`sync_30`), with overlapping AUROC CIs (`[0.7612, 0.9521]` vs `[0.7880, 0.9643]`).
+> 3. **Current features do not reliably detect MaFaulDa faults:** Neither `base_19` nor `sync_30` reliably detects `imbalance` or `horizontal_misalignment` at a usable false-alarm rate.

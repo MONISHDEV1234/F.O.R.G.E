@@ -224,13 +224,21 @@ def run_one(proto_name: str, split_fn, use_sync: bool) -> dict:
     cis = bootstrap_file_cis(test_scored, best["threshold"])
     prevalence = res["n_fault_windows"] / (res["n_fault_windows"] + res["n_normal_windows"])
     feat_label = "sync_30" if use_sync else "base_19"
+    usable_tag = "USABLE" if res["normal_episodes"] <= 3 else f"UNUSABLE ({res['normal_episodes']} false episodes in {res['normal_seconds']:.1f}s)"
     print(f"\n=== {proto_name} | {feat_label} ===")
-    print(f"Train normal: {len(train)}f ({len(X_tr)}w) | Val: {sum(r['label']=='normal' for r in val)}n+{sum(r['label']!='normal' for r in val)}f | Cal: p{best['q']:g} ({best['threshold']:.5f}), k={best['k']}, n={best['n']}")
+    print(f"Train normal: {len(train)}f ({len(X_tr)}w) | Val: {sum(r['label']=='normal' for r in val)}n+{sum(r['label']!='normal' for r in val)}f | Cal: p{best['q']:g} ({best['threshold']:.5f}), k={best['k']}, n={best['n']} [{usable_tag}]")
     print(f"Test: {res['n_normal_files']}n ({res['normal_seconds']:.1f}s) + {res['fault_files_total']}f ({res['n_fault_windows']}w), prev={prevalence*100:.1f}%")
     print(f"AUROC={res['auroc']:.4f} [{cis['auroc'][0]:.4f}, {cis['auroc'][1]:.4f}] | FAR={res['far_window']*100:.2f}% [{cis['far_window'][0]*100:.2f}%, {cis['far_window'][1]*100:.2f}%] | eps={res['normal_episodes']} in {res['normal_seconds']:.1f}s")
     print(f"FaultRecall={res['fault_recall_window']*100:.2f}% [{cis['fault_recall'][0]*100:.2f}%, {cis['fault_recall'][1]*100:.2f}%] | files={res['fault_files_detected']}/{res['fault_files_total']}")
     for c, (rec_w, nw, nf) in res["per_class"].items():
         print(f"  {c}: {nf}f ({nw}w) recall={rec_w*100:.2f}% [{cis[c][0]*100:.2f}%, {cis[c][1]*100:.2f}%]")
+    print("  Operating points (test normal episodes):")
+    for q_op in [90.0, 95.0, 97.5, 99.0]:
+        th_op = float(np.percentile(val_norm, q_op))
+        for k_op, n_op in [(3, 5), (5, 8)]:
+            m_op = evaluate_scored(test_scored, th_op, k_op, n_op)
+            tag = "USABLE" if m_op["normal_episodes"] <= 3 else "UNUSABLE"
+            print(f"    p{q_op:g} k={k_op},n={n_op}: eps={m_op['normal_episodes']} in {m_op['normal_seconds']:.1f}s [{tag}] | FAR={m_op['far_window']*100:.2f}% | Recall={m_op['fault_recall_window']*100:.2f}% ({m_op['fault_files_detected']}/{m_op['fault_files_total']})")
     return {"res": res, "cis": cis, "best": best}
 
 
