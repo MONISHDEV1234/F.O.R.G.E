@@ -5,34 +5,36 @@ From `forge-v4-clean/` (works with Wi-Fi off):
 ```bash
 ./run.sh
 ```
-Open `http://localhost:5173` in the browser.
+Open `http://localhost:5173` in the browser. (If the backend is unavailable, open `http://localhost:5173/machines/cnc_mill_01?mode=offline-sim` or toggle **Offline-sim mode** in **Advanced / engineer** for deterministic scripted playback with the persistent `"SIMULATED PLAYBACK — scripted scenario, not live model output"` banner.)
 
 ---
 
 ## 1. Click Path & Talking Points (~3 Minutes)
 
-1. **Fleet Overview (`/fleet`, 0:00–0:40):**
-   - Point out the 3 registered `cnc_mill` machines (`data source: simulated`), their **NAMUR NE 107** badges (`C` during warmup → `N` once active), **Baseline Coverage** badge, and **Overall Risk Index (0–100)**.
+1. **Fleet Overview (`/fleet`, 0:00–0:30):**
+   - Point out the 3 registered `cnc_mill` machines, their **NAMUR NE 107** badges (`C` during warmup → `N` once active), **Baseline Coverage** badge, and **Overall Risk Index (0–100)**.
    - Click **Open 3D Twin & Inspector →** on `cnc_mill_01`.
 
-2. **Procedural 3D Twin & Part Drill-In (`/machines/cnc_mill_01`, 0:40–1:30):**
-   - Click the machine housing: enclosure panels fade transparent.
-   - Click **Spindle & Bearings** (or any part): camera flies smoothly to the part (`cnc_mill.json` camera coords).
-   - Point out the **Part Inspector Panel**:
-     - **Risk Index (0–100)** — explicitly note it is a heuristic severity index, **not** a probability.
-     - **Z-Score Attribution ("Features Deviating Most")** — reports which features deviate most from the healthy baseline (not a fault-type classifier).
-     - Explicit UI note: *"Parts other than the HUST-driven spindle bearing use simulated data."*
+2. **Auto-Focus 3D Twin (`/machines/cnc_mill_01`, 0:30–1:15):**
+   - At startup, baselines build automatically (~3 s) and the top **Status Headline** reads `"All components normal."`
+   - All 6 components display non-overlapping floating health labels (NAMUR color + risk index); faulty `O`/`F` labels pulse.
+   - Beside the twin, the **Components (worst first)** list ranks all 6 parts with their explicit data-source badges (`real replay`, `published synthetic`, `SIMULATED`).
+   - Clicking any row or 3D part focuses the camera and pauses auto-focus until **Resume auto** is clicked.
 
-3. **Real HUST 6206 Replay Presets (1:30–2:30):**
-   - Click **Start Demo** (or individual presets in **HUST 6206 Replay Presets**; baseline `N600 + N602` at 0/200 W → replay at 400 W on `cnc_mill_01/spindle` while the other 5 parts stay simulated):
-     1. **Nominal** (`N604.mat`) → `spindle` stays green (`NAMUR N`, `risk_ema` median `18.47`).
-     2. **Inner** (`I604.mat`) → `spindle` pulses red (`NAMUR F`, `risk_ema` median `99.55`), attribution shifts to `env_band_1_100-300Hz` / `env_band_2_300-800Hz`.
-     3. **Outer** (`O604.mat`) → `spindle` pulses red (`NAMUR F`, `risk_ema` median `96.16`), template explanation reads *"High-frequency vibration deviating from baseline; inspect bearing housing"* (never claims a confirmed fault type).
-     4. **Ball** (`B604.mat`) → `spindle` pulses red (`NAMUR F`, `risk_ema` median `99.61`), attribution shifts to `env_band_2_300-800Hz`.
-   - Point out the live **HUST bearing vibration (replayed real data)** panel (128-sample excerpt from the file's real recorded 5,120-sample window stored in `hust_features.npz`) and the **FFT Band Energy Spectrum (Hz) — Computed Features** bars.
+3. **Scenarios & Real Dataset Replay (1:15–2:30):**
+   - Use the **Scenario** dropdown (or **Start Demo** for the 4-step HUST walkthrough):
+     1. **Healthy (Baseline)** (`N604.mat`) → `spindle` stays green (`NAMUR N`), headline reads `"All components normal."`
+     2. **Bearing wear (inner)** (`I604.mat`, **real recorded data (replay)**) → camera auto-focuses to `Spindle & Bearings` (`NAMUR F`), headline updates with top deviating feature in `σ`, and the **What to do** recommendation appears from `cnc_mill.json`.
+     3. **Bearing wear (outer)** (`O604.mat`, **real recorded data (replay)**) → `Spindle & Bearings` pulses red (`NAMUR F`).
+     4. **Bearing wear (ball)** (`B604.mat`, **real recorded data (replay)**) → `Spindle & Bearings` pulses red (`NAMUR F`).
+     5. **Unbalance / Misalignment** (MaFaulDa `50 kHz`, **real recorded data (replay)**) → camera auto-focuses to `Drive Motor`, ranked first in **Components**.
+     6. **Tool wear (AI4I 2020)** (**published synthetic**) → camera auto-focuses to `Tool & Holder`.
+     7. **Overheating / Electrical overload / Coolant loss** (**SIMULATED**) → clearly badged `SIMULATED` on both scenario and affected part.
+   - Point out the live **Vibration waveform (replayed real data)** and **Computed features per window** (5 FFT bands) at the bottom, and the per-component **Risk Index** ring gauge, **Component Sensors & Baseline Band**, **Trend Sparkline**, and **Features Deviating Most** cards.
+   - Manual sensor override sliders and the **Offline-sim mode** toggle live inside **Advanced / engineer**.
 
 4. **History Page (`/history`, 2:30–3:00):**
-   - Click **History** in the top nav to show persisted NAMUR `O`/`F` alert records with timestamps, top deviating feature, and template explanations.
+   - Click **History** in the top nav to show persisted NAMUR `O`/`F` alert records.
 
 ---
 
@@ -50,4 +52,5 @@ Open `http://localhost:5173` in the browser.
 - Do **not** quote an hourly false-alarm rate (`FA/hr`) — `150.0 s` of normal data is too short.
 - Do **not** quote `100%` secondary/Protocol-3 recall without stating the `38.27%` / `10.18%` normal FAR.
 - Do **not** call the Risk Index a "probability" or claim Z-score attribution is a "fault-type classifier".
+- Do **not** claim MaFaulDa or AI4I 2020 are benchmarked with the same AUROC/FAR study as HUST (`docs/benchmark.md` covers HUST only).
 - Do **not** claim CfC forecasting, local LLM polishing, fine-tuning, IMS, RAG, Modbus, OPC UA, or real ESP32 hardware are built — they are roadmap items.

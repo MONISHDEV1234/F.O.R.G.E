@@ -1,5 +1,20 @@
 export type NamurCode = 'N' | 'M' | 'O' | 'F' | 'C'
-export type DataSourceKind = 'simulated' | 'replay' | 'live node'
+export type DataSourceKind = 'simulated' | 'replay' | 'real replay' | 'published synthetic' | 'live node'
+
+export interface BaselineBandItem {
+  sensor: string
+  value: number
+  mean: number
+  std: number
+  z_score: number
+}
+
+export interface ScenarioDef {
+  id: string
+  label: string
+  target_part: string | null
+  data_source: string
+}
 
 export interface SensorContribution {
   sensor: string
@@ -40,6 +55,8 @@ export interface ReplayMeta {
   baseline_files: string[]
   window_idx?: number
   waveform_window_idx?: number
+  fs_label?: string
+  nyquist_label?: string
   fft_bands: Array<{ band: string; energy: number }>
   waveform: Array<{ i: number; v: number }>
 }
@@ -57,8 +74,12 @@ export interface PartHealth {
   label: string
   mesh: string
   data_source: string
+  data_source_label?: string
   raw_data_source?: string
   fault_modes: string[]
+  recommendation?: string
+  baseline_bands?: BaselineBandItem[]
+  baseline_coverage?: BaselineCoverage
   camera: { pos?: number[]; look?: number[] }
   fitted: boolean
   baseline_windows: number
@@ -72,6 +93,8 @@ export interface PartHealth {
   top_feature_groups?: string[]
   attribution: AttributionResult | null
   explanation?: string
+  explanation_source?: 'template' | 'local_llm' | 'gemini'
+  fault_type_hint?: { label: string; probability: number; source: 'cnn_experimental' }
   replay_meta?: ReplayMeta | null
   last_ts: number
   last_dt: number | null
@@ -83,6 +106,7 @@ export interface MachineSummary {
   display_name: string
   baseline_state: string
   baseline_pct: number
+  active_scenario?: string
   overall_risk: number
   namur_code: NamurCode
   namur_label: string

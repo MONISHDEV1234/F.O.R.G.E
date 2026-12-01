@@ -1,4 +1,10 @@
-import type { AlertRecord, DataSourceKind, MachineSummary, ReplayFileItem } from '../types/forge'
+import type {
+  AlertRecord,
+  DataSourceKind,
+  MachineSummary,
+  ReplayFileItem,
+  ScenarioDef,
+} from '../types/forge'
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
@@ -43,6 +49,26 @@ export async function fetchAlerts(limit = 50): Promise<AlertRecord[]> {
   return data.alerts ?? []
 }
 
+export async function fetchScenarios(): Promise<{
+  active_scenario: string
+  hust_ready: boolean
+  mafaulda_ready: boolean
+  ai4i_ready: boolean
+  scenarios: ScenarioDef[]
+}> {
+  const res = await fetch('/api/stream/scenarios')
+  if (!res.ok) throw new Error(`GET /api/stream/scenarios failed (${res.status})`)
+  return res.json()
+}
+
+export async function triggerScenario(
+  scenarioId: string,
+): Promise<{ status: string; scenario: string; data_source: string; target_part: string | null }> {
+  const res = await fetch(`/api/stream/scenario/${encodeURIComponent(scenarioId)}`, { method: 'POST' })
+  if (!res.ok) throw new Error(`POST /api/stream/scenario/${scenarioId} failed (${res.status})`)
+  return res.json()
+}
+
 export async function triggerReplayPreset(
   preset: 'nominal' | 'inner' | 'outer' | 'ball',
 ): Promise<{ machine_id: string; part_id: string; file: string; preset: string }> {
@@ -71,6 +97,25 @@ export async function fetchReplayFiles(): Promise<ReplayFileItem[]> {
   return data.files ?? []
 }
 
+export async function setSimulatorOverrides(
+  machineId: string,
+  overrides: Record<string, number>,
+): Promise<void> {
+  const res = await fetch('/api/admin/simulator/override', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ machine_id: machineId, overrides }),
+  })
+  if (!res.ok) throw new Error(`POST /api/admin/simulator/override failed (${res.status})`)
+}
+
+export async function clearSimulatorOverrides(machineId: string): Promise<void> {
+  const res = await fetch(`/api/admin/simulator/clear?machine_id=${encodeURIComponent(machineId)}`, {
+    method: 'POST',
+  })
+  if (!res.ok) throw new Error(`POST /api/admin/simulator/clear failed (${res.status})`)
+}
+
 export function inferDataSource(machine: Pick<MachineSummary, 'machine_id' | 'parts'>): DataSourceKind {
   const id = machine.machine_id.toLowerCase()
   if (id.includes('replay') || id.includes('hust') || id.includes('ai4i')) {
@@ -79,9 +124,12 @@ export function inferDataSource(machine: Pick<MachineSummary, 'machine_id' | 'pa
   if (id.includes('edge') || id.includes('live') || id.includes('esp32')) {
     return 'live node'
   }
-  const sources = new Set((machine.parts ?? []).map((p) => p.data_source))
-  if (sources.has('hust_bearing') && !sources.has('simulated')) {
+  const sources = new Set((machine.parts ?? []).map((p) => p.data_source_label ?? p.data_source))
+  if (sources.has('real replay') || sources.has('replay') || sources.has('hust_bearing')) {
     return 'replay'
+  }
+  if (sources.has('published synthetic')) {
+    return 'published synthetic'
   }
   return 'simulated'
 }
