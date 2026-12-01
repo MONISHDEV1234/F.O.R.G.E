@@ -63,25 +63,30 @@ export default function App() {
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `rounded px-2.5 py-1 text-xs font-medium transition ${
-      isActive ? 'bg-cyan-500/15 text-cyan-300' : 'text-slate-400 hover:text-slate-200'
+    `border px-2.5 py-1 text-xs font-bold uppercase tracking-wider transition ${
+      isActive
+        ? 'border-red-500/80 bg-red-500/20 text-amber-300 shadow-[0_0_10px_rgba(239,68,68,0.25)]'
+        : 'border-transparent text-slate-400 hover:border-red-900/60 hover:text-amber-200'
     }`
 
   return (
     <BrowserRouter>
-      <div className="min-h-dvh flex flex-col bg-slate-950 text-slate-100">
+      <div className="relative min-h-dvh flex flex-col bg-[#050507] text-slate-100">
+        <div className="uk-scanlines pointer-events-none fixed inset-0 z-50 opacity-50" />
         {offlineSimMode && (
           <div
             data-testid="offline-sim-banner"
-            className="w-full bg-amber-500/20 border-b border-amber-500/50 px-6 py-2 text-center text-xs font-bold tracking-wide text-amber-200"
+            className="w-full bg-amber-500/20 border-b border-amber-400/70 px-6 py-2 text-center text-xs font-bold uppercase tracking-widest text-amber-200"
           >
             SIMULATED PLAYBACK — scripted scenario, not live model output
           </div>
         )}
 
-        <header className="border-b border-slate-800 bg-slate-950/90 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <header className="border-b border-red-900/60 bg-[#080507]/95 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <span className="font-bold tracking-widest text-cyan-400 text-lg">F.O.R.G.E.</span>
+            <span className="uk-glow-red font-black tracking-[0.22em] text-red-500 text-lg">
+              F.O.R.G.E.<span className="text-amber-400 text-xs ml-1.5">// TERMINAL</span>
+            </span>
             <nav className="flex items-center gap-1">
               <NavLink to="/fleet" className={linkClass}>
                 Fleet

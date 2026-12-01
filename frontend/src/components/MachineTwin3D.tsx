@@ -762,8 +762,13 @@ export function MachineTwin3D({
   return (
     <div
       data-testid="twin-canvas-container"
-      className="relative h-[480px] w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950"
+      className="relative h-[480px] w-full overflow-hidden border border-red-800/70 bg-[#040406] shadow-[0_0_25px_rgba(185,28,28,0.18)]"
     >
+      {/* ULTRAKILL Terminal Corner Brackets */}
+      <div className="pointer-events-none absolute top-0 left-0 z-10 h-4 w-4 border-t-2 border-l-2 border-amber-400/80" />
+      <div className="pointer-events-none absolute top-0 right-0 z-10 h-4 w-4 border-t-2 border-r-2 border-amber-400/80" />
+      <div className="pointer-events-none absolute bottom-0 left-0 z-10 h-4 w-4 border-b-2 border-l-2 border-amber-400/80" />
+      <div className="pointer-events-none absolute bottom-0 right-0 z-10 h-4 w-4 border-b-2 border-r-2 border-amber-400/80" />
       <Canvas
         shadows
         camera={{ position: [2.1, 1.55, 2.35], fov: 42 }}
@@ -774,16 +779,16 @@ export function MachineTwin3D({
         }}
         onClick={() => setInteriorOpen(true)}
       >
-        <color attach="background" args={['#020617']} />
-        <ambientLight intensity={0.45} />
-        <directionalLight position={[3.5, 5.5, 3.5]} intensity={1.1} castShadow shadow-mapSize={[1024, 1024]} />
-        <hemisphereLight args={['#94a3b8', '#0f172a', 0.35]} />
+        <color attach="background" args={['#040406']} />
+        <ambientLight intensity={0.4} />
+        <directionalLight position={[3.5, 5.5, 3.5]} intensity={1.15} color="#fde68a" castShadow shadow-mapSize={[1024, 1024]} />
+        <hemisphereLight args={['#ef4444', '#050507', 0.35]} />
 
         {/* Offline procedural environment map (zero remote HDR fetches) */}
         <Environment resolution={128}>
-          <Lightformer intensity={1.8} position={[0, 4, 2]} scale={[6, 2, 1]} color="#e2e8f0" />
-          <Lightformer intensity={1.0} position={[-4, 2, -2]} scale={[4, 3, 1]} color="#38bdf8" />
-          <Lightformer intensity={0.8} position={[4, 1, -2]} scale={[4, 3, 1]} color="#f8fafc" />
+          <Lightformer intensity={1.8} position={[0, 4, 2]} scale={[6, 2, 1]} color="#fbbf24" />
+          <Lightformer intensity={1.4} position={[-4, 2, -2]} scale={[4, 3, 1]} color="#22d3ee" />
+          <Lightformer intensity={1.5} position={[4, 1.5, -2]} scale={[4, 3, 1]} color="#ef4444" />
         </Environment>
 
         {/* Cast VMC base, column & head casting (chamfered RoundedBox) */}
@@ -863,10 +868,10 @@ export function MachineTwin3D({
           args={[10, 10]}
           cellSize={0.5}
           cellThickness={0.5}
-          cellColor="#1e293b"
+          cellColor="#450a0a"
           sectionSize={2}
           sectionThickness={1}
-          sectionColor="#334155"
+          sectionColor="#b91c1c"
           fadeDistance={9}
         />
         <ContactShadows position={[0, -0.108, 0]} opacity={0.5} scale={5} blur={2} />

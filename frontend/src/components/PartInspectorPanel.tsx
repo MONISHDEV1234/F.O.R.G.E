@@ -67,7 +67,7 @@ export function PartInspectorPanel({
       data-testid="part-inspector-panel"
       data-part-id={part.part_id}
       data-namur={part.namur_code}
-      className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/85 p-4"
+      className="uk-panel flex flex-col gap-3 p-4"
     >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">

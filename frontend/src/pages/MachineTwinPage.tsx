@@ -325,13 +325,19 @@ export function MachineTwinPage() {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
       {/* Status Headline + Small Machine Summary Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/80 px-4 py-3">
+      <div className="uk-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <NamurBadge code={machine.namur_code} label={machine.namur_label} />
             <h1
               data-testid="status-headline"
-              className="text-base font-bold text-slate-100 md:text-lg"
+              className={`text-base font-black uppercase tracking-wide md:text-lg ${
+                machine.namur_code === 'F' || machine.namur_code === 'O'
+                  ? 'uk-glow-red text-red-400'
+                  : machine.namur_code === 'M'
+                    ? 'uk-glow-gold text-amber-300'
+                    : 'text-cyan-300'
+              }`}
             >
               {headline}
             </h1>
@@ -484,7 +490,7 @@ export function MachineTwinPage() {
       )}
 
       {/* Scenario Selector + Demo Mode */}
-      <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-4 py-3">
+      <div className="uk-panel flex flex-col gap-2 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <label className="flex items-center gap-2 text-xs font-medium text-slate-300">
@@ -610,7 +616,7 @@ export function MachineTwinPage() {
           {/* Live Vibration Waveform & FFT Spectrum */}
           <div
             data-testid="hust-evidence-panel"
-            className="grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-slate-900/75 p-4 md:grid-cols-2"
+            className="uk-panel grid grid-cols-1 gap-3 p-4 md:grid-cols-2"
           >
             <div>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
@@ -671,7 +677,7 @@ export function MachineTwinPage() {
           {/* Ranked Components List (worst first) */}
           <div
             data-testid="ranked-components-list"
-            className="rounded-lg border border-slate-800 bg-slate-900/80 p-3"
+            className="uk-panel p-3"
           >
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">

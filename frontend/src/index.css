@@ -1,23 +1,50 @@
 @import "tailwindcss";
 
 :root {
-  --forge-bg: #0a0d12;
-  --forge-surface: #111820;
-  --forge-border: #1e2a38;
-  --forge-accent: #00d4ff;
-  --forge-warning: #f59e0b;
-  --forge-danger: #ef4444;
+  --forge-bg: #050507;
+  --forge-surface: #0b0709;
+  --forge-border: #7f1d1d;
+  --forge-accent: #22d3ee;
+  --forge-gold: #fbbf24;
+  --forge-crimson: #ef4444;
   --forge-ok: #22c55e;
 }
 
 body {
   background-color: var(--forge-bg);
-  color: #e2e8f0;
-  font-family: 'Inter', system-ui, sans-serif;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(185, 28, 28, 0.14), transparent 55%),
+    linear-gradient(180deg, #050507 0%, #090507 100%);
+  color: #f1f5f9;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   margin: 0;
   min-height: 100dvh;
 }
 
 #root {
   min-height: 100dvh;
+}
+
+.uk-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+.uk-panel {
+  background: rgba(11, 7, 9, 0.9);
+  border: 1px solid rgba(185, 28, 28, 0.45);
+  box-shadow: 0 0 18px rgba(185, 28, 28, 0.08), inset 0 1px 0 rgba(251, 191, 36, 0.08);
+}
+
+.uk-glow-red {
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+}
+
+.uk-glow-gold {
+  text-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
 }
