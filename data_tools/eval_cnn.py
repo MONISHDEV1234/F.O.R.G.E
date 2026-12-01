@@ -22,21 +22,32 @@ def metrics(y,p):
       'confusion_matrix':confusion_matrix(y,pred,labels=np.arange(len(LABELS))).tolist(),
       'prevalence':{name:float(np.mean(y==i)) for i,name in enumerate(LABELS)},'calibration':{'ece':ece,'reliability_bins':bins}}
 
-def bootstrap(y,p,files,iterations,seed,against=None):
+def bootstrap(y,p,files,iterations,seed):
     rng=np.random.default_rng(seed); uniq=np.unique(files); ix={f:np.flatnonzero(files==f) for f in uniq}; values=[]
+    class_values={n:{'precision':[],'recall':[]} for n in LABELS}
     for _ in range(iterations):
         draw=rng.choice(uniq,len(uniq),replace=True); idx=np.concatenate([ix[f] for f in draw])
         value=f1_score(y[idx],p[idx].argmax(axis=1),average='macro',zero_division=0)
-        if against is not None: value-=f1_score(y[idx],against[idx].argmax(axis=1),average='macro',zero_division=0)
         values.append(value)
+        prec,rec,_,_=precision_recall_fscore_support(y[idx],p[idx].argmax(axis=1),labels=np.arange(len(LABELS)),zero_division=0)
+        for j,name in enumerate(LABELS): class_values[name]['precision'].append(float(prec[j])); class_values[name]['recall'].append(float(rec[j]))
+    ci=lambda xs:[float(np.quantile(xs,.025)),float(np.quantile(xs,.975))]
+    return {'macro_f1':ci(values),'per_class':{n:{m:ci(v) for m,v in by.items()} for n,by in class_values.items()}}
+
+def paired_difference(y,p,against,files,iterations,seed):
+    rng=np.random.default_rng(seed); uniq=np.unique(files); ix={f:np.flatnonzero(files==f) for f in uniq}; values=[]
+    for _ in range(iterations):
+        draw=rng.choice(uniq,len(uniq),replace=True); idx=np.concatenate([ix[f] for f in draw])
+        values.append(f1_score(y[idx],p[idx].argmax(axis=1),average='macro',zero_division=0)-
+                      f1_score(y[idx],against[idx].argmax(axis=1),average='macro',zero_division=0))
     return [float(np.quantile(values,.025)),float(np.quantile(values,.975))]
 
 def report_group(d,mask,iterations,seed):
     y=d['y'][mask]; files=d['files'][mask].astype(str); out={}
     for model in ('cnn','logistic','forest'):
-        probs=d[model][mask]; result=metrics(y,probs); result['file_bootstrap_95_ci_macro_f1']=bootstrap(y,probs,files,iterations,seed)
+        probs=d[model][mask]; result=metrics(y,probs); result['file_bootstrap_95_ci']=bootstrap(y,probs,files,iterations,seed)
         out[model]=result
-    out['cnn_minus_baseline_macro_f1_paired_file_bootstrap_95_ci']={name:bootstrap(y,d['cnn'][mask],files,iterations,seed+ord(name[0]),d[name][mask]) for name in ('logistic','forest')}
+    out['cnn_minus_baseline_macro_f1_paired_file_bootstrap_95_ci']={name:paired_difference(y,d['cnn'][mask],d[name][mask],files,iterations,seed+ord(name[0])) for name in ('logistic','forest')}
     for name,ci in out['cnn_minus_baseline_macro_f1_paired_file_bootstrap_95_ci'].items():
         out[f'cnn_clearly_beats_{name}']=ci[0]>0
     out['uniform_chance_accuracy']=1/len(LABELS)
