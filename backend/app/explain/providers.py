@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,14 +38,70 @@ class LocalHTTPProvider:
 
 class LlamaServerProvider(LocalHTTPProvider):
     def generate(self, evidence: dict) -> str | None:
-        body = {"model": self.model, "messages": [{"role": "user", "content": evidence_prompt(evidence)}],
-                "temperature": 0.1, "stream": False,
-                "response_format": {"type": "json_schema", "json_schema": {"name": "explanation", "schema": EXPLANATION_JSON_SCHEMA}}}
+        body = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": evidence_prompt(evidence)}],
+            "temperature": 0.1,
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "explanation",
+                    "strict": True,
+                    "schema": EXPLANATION_JSON_SCHEMA,
+                },
+            },
+        }
         try:
             raw = self._post(body)
             return json.loads(raw)["choices"][0]["message"]["content"] if raw else None
         except Exception:
             return None
+
+    def generate_stream_timed(self, evidence: dict) -> tuple[str | None, float | None, float]:
+        """Stream from llama-server /v1/chat/completions to measure (text, ttft_s, total_s)."""
+        body = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": evidence_prompt(evidence)}],
+            "temperature": 0.1,
+            "stream": True,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "explanation",
+                    "strict": True,
+                    "schema": EXPLANATION_JSON_SCHEMA,
+                },
+            },
+        }
+        req = urllib.request.Request(
+            self.endpoint,
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        t0 = time.perf_counter()
+        ttft: float | None = None
+        chunks: list[str] = []
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        break
+                    obj = json.loads(payload)
+                    delta = (obj.get("choices") or [{}])[0].get("delta", {}).get("content", "")
+                    if delta:
+                        if ttft is None:
+                            ttft = time.perf_counter() - t0
+                        chunks.append(delta)
+            total = time.perf_counter() - t0
+            return ("".join(chunks) if chunks else None), ttft, total
+        except Exception:
+            return None, ttft, time.perf_counter() - t0
 
 
 class OllamaProvider(LocalHTTPProvider):
@@ -59,17 +116,26 @@ class OllamaProvider(LocalHTTPProvider):
             return None
 
 
+def _normalize_endpoint(endpoint: str, default_path: str) -> str:
+    parsed = urllib.parse.urlsplit(endpoint.strip())
+    if not parsed.path or parsed.path == "/":
+        return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, default_path, parsed.query, parsed.fragment))
+    return endpoint.strip()
+
+
 def configured_provider() -> ExplanationProvider | None:
     provider = os.getenv("FORGE_EXPLAIN_PROVIDER", "llama.cpp").strip().lower()
-    model = os.getenv("FORGE_EXPLAIN_MODEL", "").strip()
-    timeout = max(0.1, float(os.getenv("FORGE_EXPLAIN_TIMEOUT", "2.0")))
+    model = os.getenv("FORGE_EXPLAIN_MODEL", "qwen2.5-1.5b-instruct-q4_k_m.gguf").strip()
+    timeout = max(0.1, float(os.getenv("FORGE_EXPLAIN_TIMEOUT", "15.0")))
     if not model:
         return None
     if provider in ("llama.cpp", "llama_cpp", "llama-server"):
-        endpoint = os.getenv("FORGE_EXPLAIN_ENDPOINT", "http://127.0.0.1:8080/v1/chat/completions")
+        raw_ep = os.getenv("FORGE_EXPLAIN_ENDPOINT", "http://127.0.0.1:8080")
+        endpoint = _normalize_endpoint(raw_ep, "/v1/chat/completions")
         return LlamaServerProvider(endpoint, model, timeout, "json_schema")
     if provider == "ollama":
-        endpoint = os.getenv("FORGE_EXPLAIN_ENDPOINT", "http://127.0.0.1:11434/api/chat")
+        raw_ep = os.getenv("FORGE_EXPLAIN_ENDPOINT", "http://127.0.0.1:11434")
+        endpoint = _normalize_endpoint(raw_ep, "/api/chat")
         return OllamaProvider(endpoint, model, timeout, "json_schema")
     return None
 

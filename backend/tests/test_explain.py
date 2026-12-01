@@ -6,7 +6,8 @@ import json
 import pytest
 
 from app.explain.chain import generate_explanation
-from app.explain.validator import validate_explanation
+from app.explain.providers import LlamaServerProvider, configured_provider
+from app.explain.validator import EXPLANATION_JSON_SCHEMA, validate_explanation
 
 SAMPLE_EVIDENCE = {
     "part_id": "bearing",
@@ -58,6 +59,17 @@ class TestExplanationValidator:
             "summary": "Confirmed outer-race fault on Test Bearing.",
             "likely_cause": "fft_band_4 elevation.",
             "recommended_action": "Replace bearing.",
+            "confidence_note": "NAMUR F.",
+        })
+        res = validate_explanation(SAMPLE_EVIDENCE, cand)
+        assert res.valid is False
+        assert "unsupported_fault_claim" in res.reason
+
+    def test_rejects_confirmed_fault_when_top_group_is_fft_band_4(self):
+        cand = json.dumps({
+            "summary": "Confirmed fault on Test Bearing.",
+            "likely_cause": "fft_band_4_10000-25600Hz is elevated.",
+            "recommended_action": "Inspect bearing housing.",
             "confidence_note": "NAMUR F.",
         })
         res = validate_explanation(SAMPLE_EVIDENCE, cand)
@@ -136,3 +148,54 @@ class TestExplanationChain:
                                    gemini_fn=lambda _e: (_ for _ in ()).throw(AssertionError()))
         assert out.source == "template"
         assert "inspect bearing housing" in out.text.lower()
+
+    def test_invalid_json_and_timeout_fall_back_to_template(self, monkeypatch):
+        import urllib.error
+        out_bad = generate_explanation(SAMPLE_EVIDENCE, local_fn=lambda _e: "not-json", gemini_fn=lambda _e: None)
+        assert out_bad.source == "template"
+        assert out_bad.rejected_attempts[0]["reason"].startswith("invalid_json")
+
+        monkeypatch.delenv("FORGE_EXPLAIN_PROVIDER", raising=False)
+        monkeypatch.delenv("FORGE_EXPLAIN_MODEL", raising=False)
+        monkeypatch.delenv("FORGE_EXPLAIN_ENDPOINT", raising=False)
+        prov = configured_provider()
+        assert isinstance(prov, LlamaServerProvider)
+        assert prov.endpoint == "http://127.0.0.1:8080/v1/chat/completions"
+
+        def _raise_timeout(_body):
+            raise urllib.error.URLError(TimeoutError("timed out"))
+
+        monkeypatch.setattr(prov, "_post", _raise_timeout)
+        out_to = generate_explanation(SAMPLE_EVIDENCE, local_fn=prov.generate, gemini_fn=lambda _e: None)
+        assert out_to.source == "template"
+        assert "inspect bearing housing" in out_to.text.lower()
+
+    def test_provider_payload_uses_json_schema(self, monkeypatch):
+        captured = {}
+        prov = LlamaServerProvider("http://127.0.0.1:8080/v1/chat/completions", "qwen2.5-1.5b-instruct-q4_k_m.gguf", 15.0, "json_schema")
+
+        def _fake_post(body):
+            captured["body"] = body
+            return json.dumps({"choices": [{"message": {"content": json.dumps({
+                "summary": "High-frequency vibration on Test Bearing.",
+                "likely_cause": "fft_band_4_10000-25600Hz elevated.",
+                "recommended_action": "Inspect bearing housing.",
+                "confidence_note": "NAMUR F.",
+            })}}]})
+
+        monkeypatch.setattr(prov, "_post", _fake_post)
+        raw = prov.generate(SAMPLE_EVIDENCE)
+        assert raw is not None
+        assert captured["body"]["response_format"]["type"] == "json_schema"
+        assert captured["body"]["response_format"]["json_schema"]["schema"] == EXPLANATION_JSON_SCHEMA
+
+    def test_source_layer_names_template_local_llm_and_gemini(self):
+        good = json.dumps({
+            "summary": "High-frequency vibration on Test Bearing.",
+            "likely_cause": "fft_band_4_10000-25600Hz elevated.",
+            "recommended_action": "Inspect bearing housing.",
+            "confidence_note": "NAMUR F.",
+        })
+        assert generate_explanation(SAMPLE_EVIDENCE, local_fn=lambda _e: good, gemini_fn=lambda _e: None).source == "local_llm"
+        assert generate_explanation(SAMPLE_EVIDENCE, local_fn=lambda _e: None, gemini_fn=lambda _e: good).source == "gemini"
+        assert generate_explanation(SAMPLE_EVIDENCE, local_fn=lambda _e: None, gemini_fn=lambda _e: None).source == "template"

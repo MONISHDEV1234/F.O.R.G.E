@@ -64,60 +64,181 @@ def unsupported_claim_audit(evidence, raw):
     return any(float(x) not in allowed for x in re.findall(r"(?<![A-Za-z])[-+]?\d+(?:\.\d+)?", text))
 
 
+def _bucket_rejection(reason: str) -> str:
+    if reason == "invalid_json_or_schema" or reason.startswith(("invalid_json", "invalid_type", "json_not_object", "missing_or_empty_key", "unexpected_or_missing_keys")):
+        return "invalid_json_or_schema"
+    if reason.startswith("wrong_part_named"):
+        return "wrong_part"
+    if reason.startswith(("unsupported_fault_claim", "cnn_hint_uncertain_type_claim", "contradicts_cnn_hint")):
+        return "unsupported_diagnosis"
+    if reason.startswith(("unsupported_number", "unsupported_number_word")):
+        return "unsupported_numbers"
+    if reason.startswith("severity_contradiction"):
+        return "namur_contradiction"
+    return "other"
+
+
+def _host_and_server_info(endpoint: str) -> dict:
+    import urllib.parse, urllib.request
+    cpu = "unknown"
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    except Exception:
+        pass
+    ram_gb = "unknown"
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                kb = int(line.split()[1])
+                ram_gb = f"{kb / (1024 * 1024):.1f} GiB"
+                break
+    except Exception:
+        pass
+    server_info = "unknown"
+    try:
+        p = urllib.parse.urlsplit(endpoint)
+        base = f"{p.scheme}://{p.netloc}"
+        for path in ("/props", "/health"):
+            try:
+                req = urllib.request.Request(base + path, method="GET")
+                with urllib.request.urlopen(req, timeout=2.0) as resp:
+                    hdr = resp.headers.get("Server", "")
+                    body = json.loads(resp.read().decode() or "{}")
+                    build = body.get("build_info") or body.get("version") or hdr
+                    if build:
+                        server_info = str(build)
+                        break
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return {"cpu_model": cpu, "ram_total": ram_gb, "llama_cpp_build": server_info}
+
+
+def _pct(vals: list[float], q: float) -> float:
+    if not vals:
+        return 0.0
+    s = sorted(vals)
+    idx = min(len(s) - 1, max(0, int(round((q / 100.0) * (len(s) - 1)))))
+    return s[idx]
+
+
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("--cases", type=Path, default=Path("artifacts/explain/eval_cases.jsonl")); p.add_argument("--base-model"); p.add_argument("--finetuned-model"); p.add_argument("--report", type=Path, default=Path("docs/explain_eval_report.json")); p.add_argument("--manual-review", type=Path, default=Path("docs/explain_manual_review.md")); p.add_argument("--dry-run", action="store_true"); a = p.parse_args()
+    p = argparse.ArgumentParser()
+    p.add_argument("--cases", type=Path, default=Path("artifacts/explain/eval_cases.jsonl"))
+    p.add_argument("--base-model", default=os.getenv("FORGE_EXPLAIN_MODEL", "qwen2.5-1.5b-instruct-q4_k_m.gguf"))
+    p.add_argument("--finetuned-model", default=None)
+    p.add_argument("--provider", default=os.getenv("FORGE_EXPLAIN_PROVIDER", "llama.cpp"))
+    p.add_argument("--endpoint", default=os.getenv("FORGE_EXPLAIN_ENDPOINT", "http://127.0.0.1:8080"))
+    p.add_argument("--timeout", type=float, default=float(os.getenv("FORGE_EXPLAIN_TIMEOUT", "15.0")))
+    p.add_argument("--report", type=Path, default=Path("docs/explain_eval_report.json"))
+    p.add_argument("--manual-review", type=Path, default=Path("docs/explain_manual_review.md"))
+    p.add_argument("--dry-run", action="store_true")
+    a = p.parse_args()
     if a.dry_run:
         if not a.cases.exists():
-            cmd=[sys.executable,'-m','data_tools.make_explain_eval_cases','--out',str(a.cases)]
-            subprocess.run(cmd,check=True)
-        rows=[json.loads(line) for line in a.cases.read_text().splitlines() if line.strip()]
-        # Use only the deterministic template and a mock invalid provider; no sockets or weights.
+            cmd = [sys.executable, "-m", "data_tools.make_explain_eval_cases", "--out", str(a.cases)]
+            subprocess.run(cmd, check=True)
+        rows = [json.loads(line) for line in a.cases.read_text().splitlines() if line.strip()]
         for row in rows:
-            evidence=row['evidence']; templ=template_for(evidence)
-            if not validate_explanation(evidence,templ).valid:
+            evidence = row["evidence"]; templ = template_for(evidence)
+            if not validate_explanation(evidence, templ).valid:
                 raise SystemExit(f"FAIL: template rejected for {row['case_id']}")
-            mocked='not-json'
-            if evaluate_one(evidence,mocked,0.0)['accepted']:
+            if evaluate_one(evidence, "not-json", 0.0)["accepted"]:
                 raise SystemExit(f"FAIL: mock invalid response accepted for {row['case_id']}")
-        print(json.dumps({'mode':'dry-run','case_count':len(rows),'template_valid':len(rows),'mock_invalid_rejected':len(rows),'network_calls':0,'weights_loaded':False},indent=2)); return
-    if not a.base_model or not a.finetuned_model: p.error('--base-model and --finetuned-model are required unless --dry-run is used')
+        print(json.dumps({"mode": "dry-run", "case_count": len(rows), "template_valid": len(rows), "mock_invalid_rejected": len(rows), "network_calls": 0, "weights_loaded": False}, indent=2))
+        return
+    if not a.cases.exists():
+        subprocess.run([sys.executable, "-m", "data_tools.make_explain_eval_cases", "--out", str(a.cases)], check=True)
     rows = [json.loads(line) for line in a.cases.read_text().splitlines() if line.strip()]
-    if len(rows) < 50: raise SystemExit(f"Need at least 50 evidence cases; got {len(rows)}")
-    os.environ["FORGE_EXPLAIN_LLM"] = "1"; os.environ["FORGE_EXPLAIN_PROVIDER"] = os.getenv("FORGE_EXPLAIN_PROVIDER", "ollama")
-    report = {"case_count": len(rows), "synthetic_case_count": sum(bool(r["synthetic"]) for r in rows), "methods": {}}
+    if len(rows) < 50:
+        raise SystemExit(f"Need at least 50 evidence cases; got {len(rows)}")
+    os.environ["FORGE_EXPLAIN_LLM"] = "1"
+    os.environ["FORGE_EXPLAIN_PROVIDER"] = a.provider
+    os.environ["FORGE_EXPLAIN_ENDPOINT"] = a.endpoint
+    os.environ["FORGE_EXPLAIN_TIMEOUT"] = str(a.timeout)
+
+    models_to_run = [("base_model", a.base_model)]
+    if a.finetuned_model:
+        models_to_run.append(("fine_tuned", a.finetuned_model))
+
+    report = {
+        "case_count": len(rows),
+        "synthetic_case_count": sum(bool(r["synthetic"]) for r in rows),
+        "system": _host_and_server_info(a.endpoint),
+        "methods": {},
+    }
     samples = []
-    for method, model in (("base_model", a.base_model), ("fine_tuned", a.finetuned_model)):
+    for method, model in models_to_run:
         os.environ["FORGE_EXPLAIN_MODEL"] = model
         provider = configured_provider()
+        if not provider:
+            raise SystemExit("FAIL: provider configuration unavailable")
         records = []
+        ttfts: list[float] = []
         for row in rows:
-            start = time.perf_counter()
-            raw = provider.generate(row["evidence"]) if provider else None
-            elapsed = time.perf_counter() - start
+            if hasattr(provider, "generate_stream_timed"):
+                raw, ttft, elapsed = provider.generate_stream_timed(row["evidence"])
+                if ttft is not None:
+                    ttfts.append(ttft)
+            else:
+                start = time.perf_counter()
+                raw = provider.generate(row["evidence"])
+                elapsed = time.perf_counter() - start
             result = evaluate_one(row["evidence"], raw, elapsed)
             records.append(result)
         parsed_json = [x["json_valid"] for x in records]
         accepted = [x["accepted"] for x in records]
-        report["methods"][method] = {"json_validity_rate": sum(parsed_json) / len(rows),
-            "validator_acceptance_rate": sum(accepted) / len(rows), "fallback_rate": 1 - sum(accepted) / len(rows),
+        rej_counts = {k: 0 for k in ("unsupported_diagnosis", "unsupported_numbers", "namur_contradiction", "wrong_part", "invalid_json_or_schema", "other")}
+        for x in records:
+            if not x["accepted"]:
+                rej_counts[_bucket_rejection(x["reason"])] += 1
+        lats = [x["latency_seconds"] for x in records]
+        report["methods"][method] = {
+            "model": model,
+            "json_validity_rate": sum(parsed_json) / len(rows),
+            "validator_acceptance_rate": sum(accepted) / len(rows),
+            "fallback_rate": 1 - sum(accepted) / len(rows),
+            "rejection_counts": rej_counts,
             "unsupported_claims_slipped_through": sum(x["accepted"] and unsupported_claim_audit(row["evidence"], x["raw"]) for row, x in zip(rows, records)),
-            "cpu_latency_seconds_median": sorted(x["latency_seconds"] for x in records)[len(rows)//2],
-            "raw_outputs": records}
-        if method == "fine_tuned":
-            for i in range(min(20, len(rows))): samples.append((rows[i], records[i]))
+            "ttft_median_seconds": _pct(ttfts, 50) if ttfts else None,
+            "cpu_latency_seconds_median": _pct(lats, 50),
+            "cpu_latency_seconds_p95": _pct(lats, 95),
+            "cpu_latency_seconds_worst": max(lats) if lats else 0.0,
+            "raw_outputs": records,
+        }
+        if method == ("fine_tuned" if a.finetuned_model else "base_model"):
+            samples = [(rows[i], records[i]) for i in range(min(20, len(rows)))]
+
     template_records = [template_for(r["evidence"]) for r in rows]
     template_accepted = [validate_explanation(r["evidence"], t).valid for r, t in zip(rows, template_records)]
-    report["methods"]["template_only"] = {"json_validity_rate": 1.0, "validator_acceptance_rate": sum(template_accepted)/len(rows),
-        "fallback_rate": 0.0, "unsupported_claims_slipped_through": 0, "cpu_latency_seconds_median": 0.0}
-    a.report.parent.mkdir(parents=True, exist_ok=True); a.report.write_text(json.dumps(report, indent=2) + "\n")
+    report["methods"]["template_only"] = {
+        "json_validity_rate": 1.0,
+        "validator_acceptance_rate": sum(template_accepted) / len(rows),
+        "fallback_rate": 0.0,
+        "unsupported_claims_slipped_through": 0,
+        "cpu_latency_seconds_median": 0.0,
+    }
+    a.report.parent.mkdir(parents=True, exist_ok=True)
+    a.report.write_text(json.dumps(report, indent=2) + "\n")
     a.manual_review.parent.mkdir(parents=True, exist_ok=True)
     with a.manual_review.open("w") as f:
         f.write("# Explanation output manual review sample\n\nAll generated cases and model outputs below are experimental. Rows tagged simulated are synthetic.\n")
         for row, result in samples:
-            f.write(f"\n## {row['case_id']} ({row['category']})\n\nEvidence: `{json.dumps(row['evidence'], sort_keys=True)}`\n\nOutput: `{str(result['raw'])}`\n\nValidator: `{result['accepted']}` ({result['reason']})\n")
-    print(json.dumps({"report": str(a.report), "manual_review": str(a.manual_review),
-                      "base_model_acceptance": report["methods"]["base_model"]["validator_acceptance_rate"],
-                      "fine_tuned_acceptance": report["methods"]["fine_tuned"]["validator_acceptance_rate"]}, indent=2))
+            audit_flag = "unsupported (audit)" if (result["accepted"] and unsupported_claim_audit(row["evidence"], result["raw"])) else ("supported (validator)" if result["accepted"] else f"rejected ({result['reason']})")
+            f.write(f"\n## {row['case_id']} ({row['category']})\n\n- **Evidence:** `{json.dumps(row['evidence'], sort_keys=True)}`\n- **Output:** `{str(result['raw'])}`\n- **Validator:** `{result['accepted']}` ({result['reason']})\n- **Support status:** `{audit_flag}` (manual check: `[ ] supported / [ ] unsupported / [ ] uncertain`)\n")
+    summary = {
+        "case_count": len(rows),
+        "system": report["system"],
+        "template_only_acceptance": report["methods"]["template_only"]["validator_acceptance_rate"],
+        "base_model": {k: v for k, v in report["methods"]["base_model"].items() if k != "raw_outputs"},
+        "report": str(a.report),
+        "manual_review": str(a.manual_review),
+    }
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__": main()

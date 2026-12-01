@@ -4,36 +4,32 @@ Disabled by default with `FORGE_EXPLAIN_LLM=0`. It rewrites the deterministic te
 
 ## Providers and local serving
 
-The provider abstraction supports llama.cpp's OpenAI-compatible server endpoint and Ollama's local HTTP API. Configure `FORGE_EXPLAIN_LLM=1`, `FORGE_EXPLAIN_PROVIDER=llama.cpp|ollama`, `FORGE_EXPLAIN_MODEL`, optional `FORGE_EXPLAIN_ENDPOINT`, and `FORGE_EXPLAIN_TIMEOUT`. Gemini is attempted only after local failure/rejection and only when its key is configured and online. The prompt contains only evidence fields; generated JSON is checked for schema, part names, unsupported diagnosis, unsupported numbers, NAMUR contradiction, and conflict with an uncertain CNN hint.
+The provider abstraction supports llama.cpp's OpenAI-compatible `/v1/chat/completions` endpoint and Ollama's local HTTP API. Documented defaults for `llama.cpp` serving of **Qwen2.5 1.5B Instruct (4-bit GGUF)**:
+- `FORGE_EXPLAIN_LLM=0` (disabled by default; app behaves identically to template-only)
+- `FORGE_EXPLAIN_PROVIDER=llama.cpp`
+- `FORGE_EXPLAIN_MODEL=qwen2.5-1.5b-instruct-q4_k_m.gguf`
+- `FORGE_EXPLAIN_ENDPOINT=http://127.0.0.1:8080` (normalized to `/v1/chat/completions`)
+- `FORGE_EXPLAIN_TIMEOUT=15.0`
 
-After selecting and separately staging a model, use the matching command (do not run either until a model is selected and staged):
+**Verified `llama.cpp` server API:** `llama-server` `/v1/chat/completions` accepts `response_format: {"type": "json_schema", "json_schema": {"name": "explanation", "strict": true, "schema": ...}}` (which `llama-server` compiles to a GBNF grammar) with schema `{summary, likely_cause, recommended_action, confidence_note}`. Gemini is attempted only after local failure/rejection and only when its key is configured and online. Generated JSON is checked for schema, part names, unsupported diagnosis, unsupported numbers, NAMUR contradiction, and conflict with an uncertain CNN hint.
 
-```bash
-# llama.cpp; replace path with the locally staged GGUF
-llama-server -m /local/path/to/model.gguf --host 127.0.0.1 --port 8080 -c 2048
-
-# Ollama; replace MODEL with a model already imported locally
-ollama serve
-ollama run MODEL
-```
-
-Measure the local endpoint only after it is running:
+Start `llama-server` locally with the staged GGUF:
 
 ```bash
-python -m data_tools.measure_explain_latency --provider ollama --model MODEL --cases artifacts/explain/eval_cases.jsonl
+llama-server -m /local/path/to/qwen2.5-1.5b-instruct-q4_k_m.gguf --host 127.0.0.1 --port 8080 -c 2048
 ```
 
-## Candidate models (selection pending)
+Then run the full evaluation and latency measurement against the running server:
 
-No model is selected, downloaded, or loaded. Catalog entries are mutable; license terms must be checked for the intended use before selection. Quantized size labels below are **from catalog, unverified**; RAM labels are **estimate, unmeasured**.
+```bash
+python -m data_tools.eval_explain --provider llama.cpp --model qwen2.5-1.5b-instruct-q4_k_m.gguf --endpoint http://127.0.0.1:8080
+python -m data_tools.measure_explain_latency --provider llama.cpp --model qwen2.5-1.5b-instruct-q4_k_m.gguf --endpoint http://127.0.0.1:8080 --cases artifacts/explain/eval_cases.jsonl
+```
 
-| Candidate | License | Quantized size | RAM |
-|---|---|---|---|
-| Qwen2.5 1.5B Instruct | [Apache-2.0](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/blob/main/LICENSE) | 986 MB, from catalog, unverified | 2–3 GB, estimate, unmeasured |
-| Llama 3.2 1B Instruct | [Llama 3.2 Community License](https://llama.com/llama3_2) | 808 MB, from catalog, unverified | 2–3 GB, estimate, unmeasured |
-| Gemma 3 1B IT | [Gemma Terms](https://ai.google.dev/gemma/terms) | 806 MB, from catalog, unverified | 2–3 GB, estimate, unmeasured |
+## Selected model (experimental, not yet measured live)
 
-Catalog references: [Qwen2.5 1.5B Ollama](https://ollama.com/library/qwen2.5:1.5b), [Llama 3.2 tags](https://ollama.com/library/llama3.2/tags), [Gemma 3 1B Ollama](https://ollama.com/library/gemma3:1b). These are references only; no weights were downloaded. **Please choose a candidate before any model-specific fine-tuning preparation.**
+- **Selected base model:** `Qwen2.5 1.5B Instruct` (4-bit GGUF, [Apache-2.0](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct/blob/main/LICENSE)), staged locally by the user (no weights downloaded by the repository).
+- **Measured evaluation status:** Pending live `llama-server` run on `127.0.0.1:8080`. Do not quote acceptance rates, fallback rates, or latency numbers until `eval_explain` and `measure_explain_latency` have run on the target machine and the host CPU/RAM/`llama.cpp` build are recorded here. Fine-tuning is not started.
 
 ## Evaluation and no-weight dry run
 
