@@ -194,6 +194,7 @@ function SpindleAssembly({
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
   const shaftRef = useRef<THREE.Group>(null)
+  const headRef = useRef<THREE.Group>(null)
 
   const housingGeo = useLatheProfile([
     [0.08, -0.22],
@@ -206,14 +207,26 @@ function SpindleAssembly({
     [0.0, 0.28],
   ])
 
-  useFrame((_, delta) => {
-    if (!shaftRef.current) return
-    const speed = part.namur_code === 'F' ? 4.0 : part.namur_code === 'O' ? 7.0 : 11.0
-    shaftRef.current.rotation.y += delta * speed
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
+    if (shaftRef.current) {
+      const speed = part.namur_code === 'F' ? 6.0 : part.namur_code === 'O' ? 9.0 : 14.0
+      shaftRef.current.rotation.y += delta * speed
+    }
+    if (headRef.current) {
+      const plunge = -0.02 + Math.sin(t * 1.1) * 0.018
+      const jitter =
+        part.namur_code === 'F' || part.namur_code === 'O'
+          ? Math.sin(t * 48.0) * 0.005
+          : 0
+      headRef.current.position.y = 0.78 + plunge
+      headRef.current.position.x = jitter
+    }
   })
 
   return (
     <group
+      ref={headRef}
       name={part.mesh}
       position={[0, 0.78, 0.15]}
       onClick={(e) => {
@@ -272,6 +285,7 @@ function ToolHolderAssembly({
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
   const spinRef = useRef<THREE.Group>(null)
+  const holderGroupRef = useRef<THREE.Group>(null)
 
   const holderGeo = useLatheProfile([
     [0.028, -0.06],
@@ -283,12 +297,23 @@ function ToolHolderAssembly({
     [0.0, 0.12],
   ])
 
-  useFrame((_, delta) => {
-    if (spinRef.current) spinRef.current.rotation.y += delta * 11.0
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
+    if (spinRef.current) spinRef.current.rotation.y += delta * 15.0
+    if (holderGroupRef.current) {
+      const plunge = -0.02 + Math.sin(t * 1.1) * 0.018
+      const chatter =
+        part.namur_code === 'F' || part.namur_code === 'O'
+          ? Math.sin(t * 52.0) * 0.004
+          : 0
+      holderGroupRef.current.position.y = 0.42 + plunge
+      holderGroupRef.current.position.x = chatter
+    }
   })
 
   return (
     <group
+      ref={holderGroupRef}
       name={part.mesh}
       position={[0, 0.42, 0.15]}
       onClick={(e) => {
@@ -358,6 +383,7 @@ function BallScrewAndTableAssembly({
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
   const tableRef = useRef<THREE.Group>(null)
+  const screwRef = useRef<THREE.Mesh>(null)
 
   const threadGeo = useMemo(() => new THREE.TorusGeometry(0.032, 0.008, 8, 16), [])
   const steelMat = useMemo(
@@ -373,9 +399,14 @@ function BallScrewAndTableAssembly({
     [],
   )
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
     if (tableRef.current) {
-      tableRef.current.position.x = Math.sin(clock.getElapsedTime() * 0.5) * 0.14
+      tableRef.current.position.x = Math.sin(t * 0.85) * 0.15
+      tableRef.current.position.z = 0.15 + Math.cos(t * 0.425) * 0.025
+    }
+    if (screwRef.current) {
+      screwRef.current.rotation.y += Math.cos(t * 0.85) * delta * 8.0
     }
   })
 
@@ -407,7 +438,7 @@ function BallScrewAndTableAssembly({
         </mesh>
       ))}
       {/* Ball screw shaft + instanced threads + bearing blocks */}
-      <mesh position={[0, 0.03, 0.15]} rotation={[0, 0, Math.PI / 2]} castShadow>
+      <mesh ref={screwRef} position={[0, 0.03, 0.15]} rotation={[0, 0, Math.PI / 2]} castShadow>
         <cylinderGeometry args={[0.024, 0.024, 1.04, 14]} />
         <meshStandardMaterial color="#cbd5e1" metalness={0.88} roughness={0.2} />
       </mesh>
@@ -471,6 +502,8 @@ function DriveMotorAssembly({
 }) {
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
+  const fanRef = useRef<THREE.Group>(null)
+  const motorGroupRef = useRef<THREE.Group>(null)
 
   const finGeo = useMemo(() => new THREE.CylinderGeometry(0.185, 0.185, 0.012, 20), [])
   const finMat = useMemo(
@@ -482,8 +515,23 @@ function DriveMotorAssembly({
     [],
   )
 
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
+    if (fanRef.current) {
+      fanRef.current.rotation.y += delta * 14.0
+    }
+    if (motorGroupRef.current) {
+      const wobble =
+        part.namur_code === 'F' || part.namur_code === 'O'
+          ? Math.sin(t * 42.0) * 0.005
+          : 0
+      motorGroupRef.current.position.x = -0.58 + wobble
+    }
+  })
+
   return (
     <group
+      ref={motorGroupRef}
       name={part.mesh}
       position={[-0.58, 0.56, -0.22]}
       onClick={(e) => {
@@ -514,11 +562,19 @@ function DriveMotorAssembly({
         />
       </mesh>
       <InstancedDetails count={12} geometry={finGeo} material={finMat} transforms={finTransforms} />
-      {/* Top fan end-cap */}
+      {/* Top fan end-cap + spinning cooling rotor */}
       <mesh position={[0, 0.21, 0]} castShadow>
         <cylinderGeometry args={[0.15, 0.16, 0.06, 20]} />
         <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.5} />
       </mesh>
+      <group ref={fanRef} position={[0, 0.245, 0]}>
+        {[0, 1, 2].map((b) => (
+          <mesh key={b} rotation={[0, (b * Math.PI) / 3, 0]}>
+            <boxGeometry args={[0.24, 0.01, 0.025]} />
+            <meshStandardMaterial color="#38bdf8" metalness={0.7} roughness={0.25} />
+          </mesh>
+        ))}
+      </group>
       {selected && (
         <mesh raycast={() => null}>
           <cylinderGeometry args={[0.21, 0.21, 0.48, 16]} />
@@ -723,6 +779,79 @@ function HousingEnclosure({ transparent }: { transparent: boolean }) {
   )
 }
 
+/** Active cutting sparks/chips & coolant spray stream at the tool-workpiece contact zone. */
+function MachiningEffects({ parts }: { parts: PartHealth[] }) {
+  const sparkRef = useRef<THREE.InstancedMesh>(null)
+  const coolantJetRef = useRef<THREE.Mesh>(null)
+  const dummy = useMemo(() => new THREE.Object3D(), [])
+
+  const sparkGeo = useMemo(() => new THREE.BoxGeometry(0.012, 0.012, 0.012), [])
+  const sparkMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#fbbf24',
+        transparent: true,
+        opacity: 0.9,
+      }),
+    [],
+  )
+
+  const coolantPart = parts.find((p) => p.part_id === 'coolant')
+  const toolPart = parts.find((p) => p.part_id === 'tool_holder')
+  const spindlePart = parts.find((p) => p.part_id === 'spindle')
+  const coolantHealthy = coolantPart ? coolantPart.namur_code !== 'O' && coolantPart.namur_code !== 'F' : true
+  const highHeat =
+    toolPart?.namur_code === 'F' ||
+    toolPart?.namur_code === 'O' ||
+    spindlePart?.namur_code === 'F'
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
+    if (sparkRef.current) {
+      sparkMat.color.set(highHeat ? '#ef4444' : '#38bdf8')
+      const count = 14
+      for (let i = 0; i < count; i++) {
+        const phase = (t * 2.4 + i / count) % 1
+        const angle = (i * 2.39996 + t * 1.5) % (Math.PI * 2)
+        const radius = phase * (highHeat ? 0.24 : 0.16)
+        const x = Math.cos(angle) * radius
+        const z = 0.15 + Math.sin(angle) * radius
+        const y = 0.27 + phase * 0.12 - phase * phase * 0.18
+        const s = (1 - phase) * (highHeat ? 1.5 : 1.0)
+        dummy.position.set(x, y, z)
+        dummy.rotation.set(t * 4 + i, t * 3, 0)
+        dummy.scale.setScalar(Math.max(0.05, s))
+        dummy.updateMatrix()
+        sparkRef.current.setMatrixAt(i, dummy.matrix)
+      }
+      sparkRef.current.instanceMatrix.needsUpdate = true
+    }
+    if (coolantJetRef.current) {
+      coolantJetRef.current.visible = coolantHealthy
+      if (coolantHealthy) {
+        const mat = coolantJetRef.current.material as THREE.MeshBasicMaterial
+        mat.opacity = 0.28 + 0.12 * Math.sin(t * 14.0)
+      }
+    }
+  })
+
+  return (
+    <group>
+      <instancedMesh ref={sparkRef} args={[sparkGeo, sparkMat, 14]} raycast={() => null} />
+      {/* Coolant stream from nozzle (-0.12, 0.41, 0.16) to cut (0, 0.27, 0.15) */}
+      <mesh
+        ref={coolantJetRef}
+        position={[-0.06, 0.34, 0.155]}
+        rotation={[0, 0, -0.72]}
+        raycast={() => null}
+      >
+        <cylinderGeometry args={[0.006, 0.022, 0.19, 8]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
 export function MachineTwin3D({
   machineId,
   parts,
@@ -802,6 +931,7 @@ export function MachineTwin3D({
         </RoundedBox>
 
         <HousingEnclosure transparent={isTransparent} />
+        <MachiningEffects parts={parts} />
 
         {byId.spindle && (
           <SpindleAssembly
