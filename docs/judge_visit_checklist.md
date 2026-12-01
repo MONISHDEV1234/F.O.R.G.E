@@ -83,10 +83,10 @@
 11. **MaFaulDa limits:** Only `normal` (`49`), `imbalance` (`333` raw, `24` sampled `seed=42`), and `horizontal_misalignment` (`197` raw, `24` sampled `seed=42`) were downloaded; no license is stated on the source page; raw files are not redistributed; current features fail speed extrapolation (`AUROC 0.4302`) and do not reliably detect `horizontal_misalignment` (`docs/data.md`, `docs/benchmark.md` §5, `docs/limitations.md` §7).
 
 ### How to Answer Frequency Questions (From `docs/frequency_facts.md`)
-- **Sampling rate & `.mat` `fs` field:** HUST is `51,200 Hz` (`512,000 samples / 10.000 s`); the `.mat` `fs` field (`~22–25`) is **not** the sampling rate (its physical unit is `TODO` / undocumented). MaFaulDa is `50,000 Hz`.
+- **Sampling rate & `.mat` `fs` field:** HUST is `51,200 Hz` (`512,000 samples / 10.000 s`); per the HUST paper (`10.1186/s13104-023-06400-4`), `.mat` `fs` is the steady-state shaft frequency in Hz (`~24.8 Hz` at `0 W`, `~22.9 Hz` at `400 W`), while `.mat` `rpm` is the run-up ramp (`740.2 RPM` median). MaFaulDa is `50,000 Hz`.
 - **Window & FFT math:** `5,120` samples (`0.100 s`), `50%` overlap, `df = 10.0 Hz/bin`, Nyquist `25,600 Hz` (`docs/frequency_facts.md` §1).
-- **Replay rate vs sampling rate:** `~40` feature windows/s in replay (`10 Hz` SSE) vs `51,200 Hz` raw sampling rate (`docs/frequency_facts.md` §1).
-- **Fault frequencies & attribution:** At nominal `1,500 RPM` (`25.0 Hz`, `rpm` channel unreliable) and $\alpha = 0^\circ$, `6206` has `BPFO = 89.21 Hz`, `BPFI = 135.79 Hz`, `BSF = 57.78 Hz`, `FTF = 9.91 Hz`. `I604` matches `env_band_1 (100–300 Hz)`, `B604` hits `env_band_2` harmonics, and `O604` hits `fft_band_4 (10–25.6 kHz)` — which also fires on normal `400 W` load (`N604`) (`docs/frequency_facts.md` §2, §4). Show `docs/figures/hust_6206_400W_envelope_spectra.png` if asked.
+- **Replay rate vs sampling rate:** `~40` feature windows/s in replay (`STREAM_HZ = 10` = `10` SSE updates/s to UI) vs `51,200 Hz` raw sampling rate (`docs/frequency_facts.md` §1).
+- **Fault frequencies & attribution:** Contact angle $\alpha = 0^\circ$ is **assumed**, and `1,500 RPM` (`25.0 Hz`) overestimates `400 W` shaft speed (`~1,373 RPM` / `22.88 Hz` from `.mat fs`) by `~9.3%`. Under both steady speeds, `I604` matches `env_band_1 (100–300 Hz)`, `B604` hits `env_band_2` harmonics, and `O604` hits `fft_band_4 (10–25.6 kHz)` — which also fires on normal `400 W` load (`N604`) (`docs/frequency_facts.md` §2, §4). Show `docs/figures/hust_6206_400W_envelope_spectra.png` if asked.
 
 ---
 
