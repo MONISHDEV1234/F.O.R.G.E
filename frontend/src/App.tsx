@@ -63,16 +63,15 @@ export default function App() {
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `border px-2.5 py-1 text-xs font-bold uppercase tracking-wider transition ${
+    `rounded border px-2.5 py-1 text-xs font-semibold tracking-wide transition ${
       isActive
-        ? 'border-red-500/80 bg-red-500/20 text-amber-300 shadow-[0_0_10px_rgba(239,68,68,0.25)]'
-        : 'border-transparent text-slate-400 hover:border-red-900/60 hover:text-amber-200'
+        ? 'border-sky-500/60 bg-sky-500/15 text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.2)]'
+        : 'border-transparent text-slate-400 hover:border-sky-900/60 hover:text-sky-200'
     }`
 
   return (
     <BrowserRouter>
-      <div className="relative min-h-dvh flex flex-col bg-[#050507] text-slate-100">
-        <div className="uk-scanlines pointer-events-none fixed inset-0 z-50 opacity-50" />
+      <div className="relative min-h-dvh flex flex-col bg-[#03050a] text-slate-100">
         {offlineSimMode && (
           <div
             data-testid="offline-sim-banner"
@@ -82,10 +81,10 @@ export default function App() {
           </div>
         )}
 
-        <header className="border-b border-red-900/60 bg-[#080507]/95 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+        <header className="border-b border-sky-950/80 bg-[#050811]/95 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <span className="uk-glow-red font-black tracking-[0.22em] text-red-500 text-lg">
-              F.O.R.G.E.<span className="text-amber-400 text-xs ml-1.5">// TERMINAL</span>
+            <span className="font-bold tracking-widest text-sky-400 text-lg">
+              F.O.R.G.E.
             </span>
             <nav className="flex items-center gap-1">
               <NavLink to="/fleet" className={linkClass}>

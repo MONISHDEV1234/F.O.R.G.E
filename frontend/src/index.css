@@ -1,22 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --forge-bg: #050507;
-  --forge-surface: #0b0709;
-  --forge-border: #7f1d1d;
-  --forge-accent: #22d3ee;
-  --forge-gold: #fbbf24;
-  --forge-crimson: #ef4444;
+  --forge-bg: #03050a;
+  --forge-surface: #070b14;
+  --forge-border: #1e3a8a;
+  --forge-accent: #38bdf8;
+  --forge-warning: #f59e0b;
+  --forge-danger: #ef4444;
   --forge-ok: #22c55e;
 }
 
 body {
   background-color: var(--forge-bg);
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(185, 28, 28, 0.14), transparent 55%),
-    linear-gradient(180deg, #050507 0%, #090507 100%);
-  color: #f1f5f9;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.12), transparent 55%),
+    linear-gradient(180deg, #03050a 0%, #050914 100%);
+  color: #e2e8f0;
+  font-family: 'Inter', system-ui, sans-serif;
   margin: 0;
   min-height: 100dvh;
 }
@@ -25,26 +25,17 @@ body {
   min-height: 100dvh;
 }
 
-.uk-scanlines {
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.025) 0px,
-    rgba(255, 255, 255, 0.025) 1px,
-    transparent 1px,
-    transparent 3px
-  );
-}
-
 .uk-panel {
-  background: rgba(11, 7, 9, 0.9);
-  border: 1px solid rgba(185, 28, 28, 0.45);
-  box-shadow: 0 0 18px rgba(185, 28, 28, 0.08), inset 0 1px 0 rgba(251, 191, 36, 0.08);
+  background: rgba(7, 11, 20, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 0.5rem;
+  box-shadow: 0 0 20px rgba(14, 165, 233, 0.06), inset 0 1px 0 rgba(56, 189, 248, 0.08);
 }
 
 .uk-glow-red {
-  text-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.45);
 }
 
 .uk-glow-gold {
-  text-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+  text-shadow: 0 0 10px rgba(245, 158, 11, 0.4);
 }

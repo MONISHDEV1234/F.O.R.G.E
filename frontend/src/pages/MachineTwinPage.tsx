@@ -331,12 +331,12 @@ export function MachineTwinPage() {
             <NamurBadge code={machine.namur_code} label={machine.namur_label} />
             <h1
               data-testid="status-headline"
-              className={`text-base font-black uppercase tracking-wide md:text-lg ${
+              className={`text-base font-bold tracking-tight md:text-lg ${
                 machine.namur_code === 'F' || machine.namur_code === 'O'
-                  ? 'uk-glow-red text-red-400'
+                  ? 'text-red-400'
                   : machine.namur_code === 'M'
-                    ? 'uk-glow-gold text-amber-300'
-                    : 'text-cyan-300'
+                    ? 'text-amber-300'
+                    : 'text-sky-300'
               }`}
             >
               {headline}
