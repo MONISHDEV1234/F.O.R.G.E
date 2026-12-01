@@ -477,14 +477,28 @@ function BallScrewAndTableAssembly({
             <meshStandardMaterial color="#0f172a" roughness={0.8} />
           </mesh>
         ))}
-        {/* Vise + machined block */}
-        <mesh position={[0, 0.07, 0]} castShadow>
-          <boxGeometry args={[0.24, 0.06, 0.2]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.4} />
+        {/* Vise jaws + aluminum billet + milled pocket */}
+        <mesh position={[0, 0.06, 0]} castShadow>
+          <boxGeometry args={[0.26, 0.045, 0.22]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.4} />
         </mesh>
-        <mesh position={[0, 0.115, 0]} castShadow>
-          <boxGeometry args={[0.14, 0.04, 0.12]} />
-          <meshStandardMaterial color="#e2e8f0" metalness={0.85} roughness={0.22} />
+        <mesh position={[0, 0.095, -0.08]} castShadow>
+          <boxGeometry args={[0.22, 0.035, 0.035]} />
+          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+        </mesh>
+        <mesh position={[0, 0.095, 0.08]} castShadow>
+          <boxGeometry args={[0.22, 0.035, 0.035]} />
+          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+        </mesh>
+        {/* Brushed aluminum workpiece billet */}
+        <mesh position={[0, 0.108, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.18, 0.045, 0.12]} />
+          <meshStandardMaterial color="#e2e8f0" metalness={0.88} roughness={0.22} />
+        </mesh>
+        {/* Machined pocket recess */}
+        <mesh position={[0, 0.131, 0]}>
+          <boxGeometry args={[0.13, 0.004, 0.075]} />
+          <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.35} />
         </mesh>
       </group>
 
@@ -673,11 +687,13 @@ function CoolantAssembly({
 
 function CabinetAssembly({
   part,
+  worstNamur,
   selected,
   onSelect,
   onHover,
 }: {
   part: PartHealth
+  worstNamur: string
   selected: boolean
   onSelect: (id: string) => void
   onHover: (p: PartHealth | null) => void
@@ -729,7 +745,7 @@ function CabinetAssembly({
       </mesh>
       {/* Instanced vents */}
       <InstancedDetails count={8} geometry={ventGeo} material={ventMat} transforms={ventTransforms} />
-      {/* Emissive indicator lights */}
+      {/* Emissive indicator lights + E-stop */}
       {[
         [-0.1, 0.34, '#22c55e'],
         [-0.03, 0.34, '#eab308'],
@@ -738,6 +754,31 @@ function CabinetAssembly({
         <mesh key={idx} position={[x as number, y as number, 0.228]}>
           <sphereGeometry args={[0.016, 10, 10]} />
           <meshStandardMaterial color={c as string} emissive={c as string} emissiveIntensity={1.6} />
+        </mesh>
+      ))}
+      {/* Red E-stop mushroom button */}
+      <mesh position={[0.12, 0.34, 0.235]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.022, 0.018, 0.02, 12]} />
+        <meshStandardMaterial color="#dc2626" roughness={0.35} />
+      </mesh>
+      {/* 3-Tier Industrial Stack Light on cabinet roof */}
+      <mesh position={[0, 0.48, 0]}>
+        <cylinderGeometry args={[0.012, 0.012, 0.12, 10]} />
+        <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.25} />
+      </mesh>
+      {[
+        { y: 0.56, col: '#22c55e', active: worstNamur === 'N' },
+        { y: 0.61, col: '#eab308', active: worstNamur === 'M' },
+        { y: 0.66, col: '#ef4444', active: worstNamur === 'O' || worstNamur === 'F' },
+      ].map((tier, idx) => (
+        <mesh key={idx} position={[0, tier.y, 0]}>
+          <cylinderGeometry args={[0.032, 0.032, 0.045, 14]} />
+          <meshStandardMaterial
+            color={tier.active ? tier.col : '#1e293b'}
+            emissive={tier.active ? tier.col : '#000000'}
+            emissiveIntensity={tier.active ? 2.2 : 0}
+            roughness={0.25}
+          />
         </mesh>
       ))}
       {selected && (
@@ -938,6 +979,14 @@ export function MachineTwin3D({
         <RoundedBox position={[0, 1.04, -0.02]} args={[0.44, 0.24, 0.56]} radius={0.03} smoothness={3} castShadow receiveShadow>
           <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} />
         </RoundedBox>
+        {/* Z-axis column linear guideways + enclosure worklight */}
+        {[-0.13, 0.13].map((xPos, i) => (
+          <mesh key={i} position={[xPos, 0.68, -0.075]} castShadow>
+            <boxGeometry args={[0.032, 0.88, 0.028]} />
+            <meshStandardMaterial color="#94a3b8" metalness={0.88} roughness={0.2} />
+          </mesh>
+        ))}
+        <pointLight position={[0, 0.82, 0.28]} intensity={0.85} distance={2.2} color="#e0f2fe" />
 
         <HousingEnclosure transparent={isTransparent} />
         <MachiningEffects parts={parts} />
@@ -985,6 +1034,15 @@ export function MachineTwin3D({
         {byId.electrical_cabinet && (
           <CabinetAssembly
             part={byId.electrical_cabinet}
+            worstNamur={
+              parts.some((p) => p.namur_code === 'F')
+                ? 'F'
+                : parts.some((p) => p.namur_code === 'O')
+                  ? 'O'
+                  : parts.some((p) => p.namur_code === 'M')
+                    ? 'M'
+                    : 'N'
+            }
             selected={selectedPartId === 'electrical_cabinet'}
             onSelect={select}
             onHover={setHoveredPart}
