@@ -447,10 +447,12 @@ function BallScrewAndTableAssembly({
         </mesh>
       ))}
       {/* Ball screw shaft + instanced threads + bearing blocks */}
-      <mesh ref={screwRef} position={[0, 0.03, 0.15]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.024, 0.024, 1.04, 14]} />
-        <meshStandardMaterial color="#cbd5e1" metalness={0.88} roughness={0.2} />
-      </mesh>
+      <group position={[0, 0.03, 0.15]} rotation={[0, 0, Math.PI / 2]}>
+        <mesh ref={screwRef} castShadow>
+          <cylinderGeometry args={[0.024, 0.024, 1.04, 14]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.88} roughness={0.2} />
+        </mesh>
+      </group>
       <InstancedDetails count={24} geometry={threadGeo} material={steelMat} transforms={threadTransforms} />
       {[-0.54, 0.54].map((xPos, i) => (
         <mesh key={i} position={[xPos, 0.035, 0.15]} castShadow>
@@ -829,53 +831,14 @@ function HousingEnclosure({ transparent }: { transparent: boolean }) {
   )
 }
 
-/** Active cutting sparks/chips & coolant spray stream at the tool-workpiece contact zone. */
+/** Dynamic coolant spray stream at the tool-workpiece contact zone (shuts off on coolant fault). */
 function MachiningEffects({ parts }: { parts: PartHealth[] }) {
-  const sparkRef = useRef<THREE.InstancedMesh>(null)
   const coolantJetRef = useRef<THREE.Mesh>(null)
-  const dummy = useMemo(() => new THREE.Object3D(), [])
-
-  const sparkGeo = useMemo(() => new THREE.BoxGeometry(0.012, 0.012, 0.012), [])
-  const sparkMat = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: '#fbbf24',
-        transparent: true,
-        opacity: 0.9,
-      }),
-    [],
-  )
-
   const coolantPart = parts.find((p) => p.part_id === 'coolant')
-  const toolPart = parts.find((p) => p.part_id === 'tool_holder')
-  const spindlePart = parts.find((p) => p.part_id === 'spindle')
   const coolantHealthy = coolantPart ? coolantPart.namur_code !== 'O' && coolantPart.namur_code !== 'F' : true
-  const highHeat =
-    toolPart?.namur_code === 'F' ||
-    toolPart?.namur_code === 'O' ||
-    spindlePart?.namur_code === 'F'
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
-    if (sparkRef.current) {
-      sparkMat.color.set(highHeat ? '#ef4444' : '#38bdf8')
-      const count = 14
-      for (let i = 0; i < count; i++) {
-        const phase = (t * 2.4 + i / count) % 1
-        const angle = (i * 2.39996 + t * 1.5) % (Math.PI * 2)
-        const radius = phase * (highHeat ? 0.24 : 0.16)
-        const x = Math.cos(angle) * radius
-        const z = 0.15 + Math.sin(angle) * radius
-        const y = 0.27 + phase * 0.12 - phase * phase * 0.18
-        const s = (1 - phase) * (highHeat ? 1.5 : 1.0)
-        dummy.position.set(x, y, z)
-        dummy.rotation.set(t * 4 + i, t * 3, 0)
-        dummy.scale.setScalar(Math.max(0.05, s))
-        dummy.updateMatrix()
-        sparkRef.current.setMatrixAt(i, dummy.matrix)
-      }
-      sparkRef.current.instanceMatrix.needsUpdate = true
-    }
     if (coolantJetRef.current) {
       coolantJetRef.current.visible = coolantHealthy
       if (coolantHealthy) {
@@ -887,7 +850,6 @@ function MachiningEffects({ parts }: { parts: PartHealth[] }) {
 
   return (
     <group>
-      <instancedMesh ref={sparkRef} args={[sparkGeo, sparkMat, 14]} raycast={() => null} />
       {/* Coolant stream from nozzle (-0.12, 0.41, 0.16) to cut (0, 0.27, 0.15) */}
       <mesh
         ref={coolantJetRef}
