@@ -7,6 +7,7 @@ import { MachineTwinPage } from './pages/MachineTwinPage'
 import { useForgeStore } from './store/useForgeStore'
 
 function HealthBanner() {
+  const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
   const targetUrl =
     typeof window !== 'undefined' ? `${window.location.origin}${apiUrl('/api/health')}` : apiUrl('/api/health')
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
@@ -14,7 +15,16 @@ function HealthBanner() {
     queryFn: fetchHealth,
     refetchInterval: 10_000,
     retry: 1,
+    enabled: !offlineSimMode,
   })
+
+  if (offlineSimMode) {
+    return (
+      <div data-testid="health-banner" className="text-xs text-amber-300 font-mono">
+        Offline-sim mode (no backend)
+      </div>
+    )
+  }
 
   if (isLoading) {
     return (
@@ -50,6 +60,7 @@ function HealthBanner() {
 
 export default function App() {
   const selectedMachineId = useForgeStore((s) => s.selectedMachineId)
+  const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `rounded px-2.5 py-1 text-xs font-medium transition ${
@@ -59,6 +70,15 @@ export default function App() {
   return (
     <BrowserRouter>
       <div className="min-h-dvh flex flex-col bg-slate-950 text-slate-100">
+        {offlineSimMode && (
+          <div
+            data-testid="offline-sim-banner"
+            className="w-full bg-amber-500/20 border-b border-amber-500/50 px-6 py-2 text-center text-xs font-bold tracking-wide text-amber-200"
+          >
+            SIMULATED PLAYBACK — scripted scenario, not live model output
+          </div>
+        )}
+
         <header className="border-b border-slate-800 bg-slate-950/90 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <span className="font-bold tracking-widest text-cyan-400 text-lg">F.O.R.G.E.</span>

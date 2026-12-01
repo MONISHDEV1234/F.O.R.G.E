@@ -8,6 +8,15 @@ import type { DataSourceKind, PartHealth } from '../types/forge'
 const DEFAULT_CAM_POS = new THREE.Vector3(2.1, 1.55, 2.35)
 const DEFAULT_CAM_LOOK = new THREE.Vector3(0, 0.45, 0)
 
+const PART_ANCHORS: Record<string, [number, number, number]> = {
+  spindle: [0, 0.85, 0.18],
+  drive_motor: [-0.45, 0.58, 0.12],
+  ball_screw: [0, 0.25, 0.35],
+  coolant: [-0.55, 0.24, 0.12],
+  tool_holder: [0.05, 0.46, 0.2],
+  electrical_cabinet: [0.65, 0.54, 0.12],
+}
+
 declare global {
   interface Window {
     __forgeScene?: {
@@ -27,6 +36,7 @@ function CameraRig({
   parts,
   controlsRef,
   flyingRef,
+  labelRefs,
 }: {
   machineId: string
   selectedPart: PartHealth | null
@@ -34,10 +44,12 @@ function CameraRig({
   parts: PartHealth[]
   controlsRef: React.RefObject<OrbitControlsImpl | null>
   flyingRef: React.MutableRefObject<boolean>
+  labelRefs: React.MutableRefObject<Record<string, HTMLButtonElement | null>>
 }) {
-  const { camera, gl } = useThree()
+  const { camera, gl, size } = useThree()
   const targetPos = useRef(DEFAULT_CAM_POS.clone())
   const targetLook = useRef(DEFAULT_CAM_LOOK.clone())
+  const projVec = useRef(new THREE.Vector3())
 
   useEffect(() => {
     const pos = selectedPart?.camera?.pos
@@ -80,6 +92,36 @@ function CameraRig({
         risk: p.risk_ema,
         data_source: p.data_source,
       })),
+    }
+
+    // Project 3D anchors to 2D screen coords with simple collision avoidance (no <Html> portal)
+    const projected: Array<{ id: string; x: number; y: number; visible: boolean }> = []
+    for (const p of parts) {
+      const anchor = PART_ANCHORS[p.part_id] ?? [0, 0.5, 0]
+      projVec.current.set(anchor[0], anchor[1], anchor[2]).project(camera)
+      const visible = projVec.current.z < 1
+      const rawX = (projVec.current.x * 0.5 + 0.5) * size.width
+      const rawY = (-projVec.current.y * 0.5 + 0.5) * size.height
+      const x = Math.min(Math.max(rawX, 75), Math.max(75, size.width - 75))
+      const y = Math.min(Math.max(rawY, 52), Math.max(52, size.height - 46))
+      projected.push({ id: p.part_id, x, y, visible })
+    }
+    projected.sort((a, b) => a.y - b.y)
+    for (let i = 0; i < projected.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const prev = projected[j]
+        const cur = projected[i]
+        if (Math.abs(cur.x - prev.x) < 130 && Math.abs(cur.y - prev.y) < 28) {
+          cur.y = Math.min(prev.y + 28, Math.max(52, size.height - 46))
+        }
+      }
+    }
+    for (const item of projected) {
+      const el = labelRefs.current[item.id]
+      if (el) {
+        el.style.opacity = item.visible ? '1' : '0'
+        el.style.transform = `translate3d(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) translate(-50%, -50%)`
+      }
     }
   })
 
@@ -687,6 +729,9 @@ export function MachineTwin3D({
   selectedPartId,
   dataSource,
   activePreset,
+  autoFocus = true,
+  autoFocusPaused = false,
+  onToggleAutoFocus,
   onSelectPart,
 }: {
   machineId: string
@@ -694,6 +739,9 @@ export function MachineTwin3D({
   selectedPartId: string | null
   dataSource: DataSourceKind
   activePreset?: string | null
+  autoFocus?: boolean
+  autoFocusPaused?: boolean
+  onToggleAutoFocus?: () => void
   onSelectPart: (id: string | null) => void
 }) {
   const [interiorOpen, setInteriorOpen] = useState(false)
@@ -701,6 +749,7 @@ export function MachineTwin3D({
   const [resetTick, setResetTick] = useState(0)
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const flyingRef = useRef(false)
+  const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const selectedPart = parts.find((p) => p.part_id === selectedPartId) ?? null
   const isTransparent = interiorOpen || selectedPart !== null
 
@@ -806,6 +855,7 @@ export function MachineTwin3D({
           parts={parts}
           controlsRef={controlsRef}
           flyingRef={flyingRef}
+          labelRefs={labelRefs}
         />
 
         <Grid
@@ -836,28 +886,62 @@ export function MachineTwin3D({
         />
       </Canvas>
 
-      {/* Top-left HUD */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1.5 rounded border border-slate-800/90 bg-slate-950/85 p-2.5 text-[11px] backdrop-blur-sm">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-slate-200">
-            {activePreset ? `Replay: ${activePreset}` : 'Live Telemetry'}
-          </span>
-          <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-cyan-300">
-            source: {dataSource}
-          </span>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          {parts.map((p) => (
-            <div key={p.part_id} className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-1.5 text-slate-300">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.namur_color }} />
-                <span>{p.part_id}</span>
+      {/* Projected non-overlapping floating labels (safe DOM overlay, no <Html> portal) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {parts.map((p) => {
+          const isFaulty = p.namur_code === 'F' || p.namur_code === 'O'
+          const isSel = selectedPartId === p.part_id
+          return (
+            <button
+              key={p.part_id}
+              ref={(el) => {
+                labelRefs.current[p.part_id] = el
+              }}
+              type="button"
+              data-testid={`twin-label-${p.part_id}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                select(p.part_id)
+              }}
+              style={{ opacity: 0, left: 0, top: 0 }}
+              className={`pointer-events-auto absolute flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium shadow-md backdrop-blur-sm transition-colors ${
+                isSel
+                  ? 'border-cyan-400 bg-slate-950/95 text-cyan-100'
+                  : isFaulty
+                    ? 'border-red-500/70 bg-slate-950/95 text-red-100'
+                    : 'border-slate-700/90 bg-slate-950/85 text-slate-200 hover:border-slate-500'
+              }`}
+            >
+              <span className="relative flex h-2 w-2">
+                {isFaulty && (
+                  <span
+                    className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                    style={{ backgroundColor: p.namur_color }}
+                  />
+                )}
+                <span
+                  className="relative inline-flex h-2 w-2 rounded-full"
+                  style={{ backgroundColor: p.namur_color }}
+                />
               </span>
-              <span className="font-mono text-slate-400">
+              <span className="whitespace-nowrap">{p.label}</span>
+              <span className="font-mono text-[10px] text-slate-300">
                 {p.namur_code} · {p.risk_ema.toFixed(0)}
               </span>
-            </div>
-          ))}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Top-left HUD */}
+      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1 rounded border border-slate-800/90 bg-slate-950/85 px-2.5 py-1.5 text-[11px] backdrop-blur-sm">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-slate-200">
+            {activePreset ? `Scenario: ${activePreset}` : 'Live Telemetry'}
+          </span>
+          <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-cyan-300">
+            {dataSource === 'replay' ? 'real replay' : dataSource}
+          </span>
         </div>
       </div>
 
@@ -872,17 +956,33 @@ export function MachineTwin3D({
         Scroll to zoom · Drag to orbit · Right-drag to pan · Click part to inspect
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          setInteriorOpen(false)
-          onSelectPart(null)
-          setResetTick((t) => t + 1)
-        }}
-        className="absolute top-3 right-3 rounded border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-cyan-400"
-      >
-        Reset View
-      </button>
+      <div className="absolute top-3 right-3 flex items-center gap-1.5">
+        {onToggleAutoFocus && (
+          <button
+            type="button"
+            data-testid="auto-focus-toggle"
+            onClick={onToggleAutoFocus}
+            className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
+              autoFocus && !autoFocusPaused
+                ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
+                : 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+            }`}
+          >
+            {autoFocusPaused ? 'Resume auto' : `Auto-focus: ${autoFocus ? 'ON' : 'OFF'}`}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setInteriorOpen(false)
+            onSelectPart(null)
+            setResetTick((t) => t + 1)
+          }}
+          className="rounded border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-cyan-400"
+        >
+          Reset View
+        </button>
+      </div>
     </div>
   )
 }

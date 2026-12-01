@@ -13,7 +13,7 @@
 - Do **not** quote an hourly false-alarm rate (`FA/hr`) — `150.0 s` of normal data is too short.
 - Do **not** quote `100%` secondary/Protocol-3 recall without stating the `38.27%` / `10.18%` normal FAR.
 - Do **not** call the Risk Index (`0–100`) a "probability" or call Z-score attribution a "fault-type classifier".
-- Do **not** claim CfC forecasting, local LLM polishing, fine-tuning, IMS, RAG, Modbus, OPC UA, or real ESP32 hardware are built — they are roadmap items.
+- Do **not** claim CfC forecasting, IMS, RAG, Modbus, OPC UA, or real ESP32 hardware are built — they remain roadmap items. The local LLM and CNN code paths below are experimental scaffolding only; no trained model artifact or performance result is available yet.
 
 ## (c) Honest Limitations to State Proactively
 1. Detection is condition-dependent (Rotation 2 FAR = `18.39%`; `O602` and `O802` missed in Rotation 3).
@@ -27,4 +27,14 @@
 - **Circular evaluation:** All HUST splits are strictly **by file** (never by window), using 3-way train/val/test rotations, validation-calibrated thresholds, and file-level bootstrap CIs.
 - **Hardware readiness:** One `POST /api/ingest` contract accepts simulator, HUST replay, CSV, and `edge/edge_node_sim.py` HTTP streams with device-key auth and timestamp validation.
 - **Offline operation:** Runs 100% locally (FastAPI + SQLite WAL + scikit-learn + React/Three.js); verified in a network-isolated environment with Wi-Fi off.
-- **What is simulated:** The `cnc_mill` multi-part telemetry (`drive_motor`, `ball_screw`, `coolant`, `tool_holder`, `electrical_cabinet`) and AI4I 2020 (published synthetic benchmark) are simulated; the HUST bearing replay on `cnc_mill_01/spindle` uses real lab accelerometer features and real recorded 5,120-sample waveform excerpts stored in `data/processed/hust_features.npz` (`3.1 MB`), alongside computed 5-band FFT features.
+- **What is real vs simulated:**
+  - `spindle`: real HUST bearing lab recordings (`51,200 Hz`) in `data/processed/hust_features.npz` (`8.5 MB`) — benchmarked in `docs/benchmark.md`.
+  - `drive_motor`: real MaFaulDa (UFRJ) rotating-machinery recordings (`50,000 Hz`, imbalance & horizontal misalignment) in `data/processed/mafaulda_features.npz` (`0.71 MB`) — unbenchmarked replay.
+  - `tool_holder`: UCI AI4I 2020 (`published synthetic` benchmark, no time axis, replayed with synthetic timestamps) in `data/processed/ai4i_features.npz` (`151 KB`).
+  - `ball_screw`, `coolant`, `electrical_cabinet`: `SIMULATED` physics-based telemetry.
+  - Offline fallback (`?mode=offline-sim`): deterministic browser-scripted playback with persistent `"SIMULATED PLAYBACK — scripted scenario, not live model output"` banner.
+
+## (e) EXPERIMENTAL Only — Evidence and Allowed Wording
+
+- **Fault-type CNN hint:** The `FORGE_CNN_HINT=1` integration runs only after an existing spindle alarm and cannot change the risk index, detector, or NAMUR state. Evidence currently consists of `data_tools/audit_hust_raw.py` confirming 99 local files and documenting that bearing 6204 lacks two classes, plus code-level tests with a tiny mock ONNX fixture. No trained CNN metrics exist; do not claim it beats logistic regression, random forest, or chance. Reproduce the raw audit with `backend/venv/bin/python -m data_tools.audit_hust_raw --raw-dir data/raw/hust`.
+- **Local explanation LLM:** Experimental provider/validator/fallback code is disabled by default. Evidence currently consists of mock-provider tests and a 72-row synthetic dataset generator; no base model was selected, no weights were downloaded, and no comparison to template-only exists. Do not claim fluent text improves acceptance or quality. All synthetic training/evaluation cases must be labeled synthetic.

@@ -8,6 +8,12 @@
       "mesh": "spindle_group",
       "sensors": ["spindle_vib_rms", "spindle_vib_crest", "rpm"],
       "fault_modes": ["bearing_wear", "unbalance", "shaft_misalignment"],
+      "recommendations": {
+        "bearing_wear": "Inspect spindle bearing housing for race/ball spalling and check lubrication.",
+        "unbalance": "Check tool holder balance and collet seating before high-RPM cuts.",
+        "shaft_misalignment": "Verify spindle-to-motor coupling runout and alignment.",
+        "default": "Inspect spindle assembly, bearings, and lubrication lines."
+      },
       "data_source": "hust_bearing",
       "camera": {"pos": [0.6, 0.9, 1.2], "look": [0, 0.7, 0]}
     },
@@ -16,8 +22,15 @@
       "label": "Drive Motor",
       "mesh": "motor_group",
       "sensors": ["motor_current", "motor_temp", "motor_vib_rms"],
-      "fault_modes": ["overload", "overheating", "winding_fault"],
-      "data_source": "ai4i_synthetic",
+      "fault_modes": ["unbalance", "misalignment", "overload", "overheating"],
+      "recommendations": {
+        "unbalance": "Inspect rotor/pulley balance and motor mount fasteners.",
+        "misalignment": "Check motor shaft coupling alignment and belt tension.",
+        "overload": "Reduce cutting feed/depth and inspect drive current draw.",
+        "overheating": "Verify motor cooling fan airflow and clear heatsink fins.",
+        "default": "Inspect drive motor coupling, mounts, and cooling fan."
+      },
+      "data_source": "mafaulda",
       "camera": {"pos": [-0.8, 0.6, 1.0], "look": [-0.4, 0.5, 0]}
     },
     {
@@ -26,7 +39,13 @@
       "mesh": "ballscrew_group",
       "sensors": ["feed_force", "axis_vib_rms", "position_error"],
       "fault_modes": ["screw_wear", "backlash_increase", "nut_pitting"],
-      "data_source": "ai4i_synthetic",
+      "recommendations": {
+        "screw_wear": "Inspect ball screw raceways and check axis lubrication.",
+        "backlash_increase": "Measure axial backlash and preload nut.",
+        "nut_pitting": "Schedule ball nut inspection and clean wipers.",
+        "default": "Inspect ball screw, linear rails, and axis lubrication."
+      },
+      "data_source": "simulated",
       "camera": {"pos": [0.0, 0.3, 1.5], "look": [0, 0.3, 0]}
     },
     {
@@ -35,6 +54,12 @@
       "mesh": "coolant_group",
       "sensors": ["coolant_flow", "coolant_temp", "coolant_pressure"],
       "fault_modes": ["clog", "pump_degradation", "leak"],
+      "recommendations": {
+        "clog": "Clean coolant filter screen, nozzles, and chip strainer.",
+        "pump_degradation": "Check coolant pump impeller pressure and sump level.",
+        "leak": "Inspect coolant hoses, fittings, and sump tank level.",
+        "default": "Check coolant sump level, filter, and nozzle flow."
+      },
       "data_source": "simulated",
       "camera": {"pos": [-1.0, 0.2, 0.8], "look": [-0.5, 0.2, 0]}
     },
@@ -44,6 +69,12 @@
       "mesh": "tool_group",
       "sensors": ["cutting_force", "tool_vib_rms", "tool_temp"],
       "fault_modes": ["tool_wear", "tool_breakage", "chatter"],
+      "recommendations": {
+        "tool_wear": "Index or replace cutting insert and verify tool offset.",
+        "tool_breakage": "Stop feed immediately and inspect cutting edge for chipping.",
+        "chatter": "Adjust spindle RPM/feed rate and check tool overhang.",
+        "default": "Inspect cutting tool edge, holder taper, and clamping force."
+      },
       "data_source": "ai4i_synthetic",
       "camera": {"pos": [0.3, 0.1, 1.3], "look": [0, 0.1, 0]}
     },
@@ -53,6 +84,12 @@
       "mesh": "cabinet_group",
       "sensors": ["power_draw", "cabinet_temp", "voltage_ripple"],
       "fault_modes": ["overcurrent", "thermal_runaway", "capacitor_degradation"],
+      "recommendations": {
+        "overcurrent": "Check VFD drive load, breaker ratings, and phase balance.",
+        "thermal_runaway": "Clean cabinet intake filters and verify enclosure fan operation.",
+        "capacitor_degradation": "Inspect DC bus ripple and VFD filter capacitors.",
+        "default": "Check cabinet ventilation, VFD thermals, and supply voltage."
+      },
       "data_source": "simulated",
       "camera": {"pos": [1.2, 0.5, 0.6], "look": [0.6, 0.5, 0]}
     }

@@ -21,6 +21,7 @@ class PartSpec:
     mesh: str
     sensors: tuple[str, ...]
     fault_modes: tuple[str, ...]
+    recommendations: dict[str, str]
     data_source: str
     camera: dict
 
@@ -54,6 +55,7 @@ def load_machine_spec(machine_type: str = "cnc_mill") -> MachineSpec:
             mesh=p.get("mesh", p["id"]),
             sensors=sensors,
             fault_modes=tuple(p.get("fault_modes", [])),
+            recommendations=dict(p.get("recommendations", {})),
             data_source=p.get("data_source", "simulated"),
             camera=p.get("camera", {}),
         )

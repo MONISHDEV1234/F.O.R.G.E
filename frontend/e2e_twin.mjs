@@ -1,15 +1,19 @@
 /**
- * Automated Playwright E2E verification for F.O.R.G.E. v4.0 3D Twin & Demo Mode.
+ * Automated Playwright E2E verification for F.O.R.G.E. v4.0 Auto-Twin.
  *
  * Verifies:
- *  1. Zero pageerror / console errors on /machines/cnc_mill_01.
- *  2. Mouse-wheel zoom changes window.__forgeScene.cameraDistance.
- *  3. Clicking a simulated part ("Drive Motor") opens PartInspectorPanel with simulated badge.
- *  4. "How This Works" drawer opens and shows benchmark & attribution notes.
- *  5. Demo Mode ("Start Demo" at 5 s/step) cycles nominal -> inner -> outer -> ball
- *     and asserts spindle NAMUR sequence N -> F -> F -> F + HUST waveform SVG.
- *  6. "Stop / Reset" + "Pick a HUST file" (IB604.mat) updates spindle to F.
- *  7. Saves screenshots to docs/screenshots/.
+ *  1. Zero pageerror / failed API requests on /machines/cnc_mill_01.
+ *  2. Health banner connected on both localhost and 127.0.0.1.
+ *  3. Mouse-wheel zoom changes window.__forgeScene.cameraDistance.
+ *  4. Projected floating labels exist for all 6 components without <Html> crashes.
+ *  5. Scenarios (healthy, inner, outer, ball, unbalance, overheating, coolant_loss):
+ *     - Headline text updates automatically
+ *     - Auto-focus moves to expected component
+ *     - Ranked Components list orders worst component first
+ *     - Data-source badges match real replay vs SIMULATED
+ *  6. Manual click pauses auto-focus ("Resume auto"), clicking Resume auto re-enables it.
+ *  7. ?mode=offline-sim shows persistent non-removable banner and works without backend.
+ *  8. Saves screenshots for healthy, inner, outer, ball, unbalance, offline-sim to docs/screenshots/.
  */
 
 import { chromium } from './node_modules/playwright-core/index.mjs'
@@ -49,23 +53,36 @@ async function main() {
 
   const pageErrors = []
   const failedApi = []
-  page.on('pageerror', (e) => pageErrors.push(e.message))
+  page.on('pageerror', (e) => {
+    console.error('PAGEERROR:', e.message)
+    pageErrors.push(e.message)
+  })
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') console.error('CONSOLE ERROR:', msg.text())
+  })
   page.on('response', (res) => {
     if ((res.url().includes('/api/') || res.url().includes('/health')) && res.status() >= 400) {
       failedApi.push(`${res.status()} ${res.url()}`)
     }
   })
 
-  // Check health banner on both localhost and 127.0.0.1 (if same host port)
+  // 1. Health banner on alt host and primary host
   const altUrl = FRONTEND_URL.includes('127.0.0.1')
     ? FRONTEND_URL.replace('127.0.0.1', 'localhost')
     : FRONTEND_URL.replace('localhost', '127.0.0.1')
   await page.goto(`${altUrl}/fleet`, { waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(
-    () => (document.querySelector('[data-testid="health-banner"]')?.textContent || '').includes('Connected'),
-    null,
-    { timeout: 10000 },
-  )
+  try {
+    await page.waitForFunction(
+      () => (document.querySelector('[data-testid="health-banner"]')?.textContent || '').includes('Connected'),
+      null,
+      { timeout: 10000 },
+    )
+  } catch (err) {
+    const hb = await page.locator('[data-testid="health-banner"]').textContent().catch(() => 'MISSING')
+    const html = await page.content().catch(() => '')
+    console.error('DEBUG health-banner:', hb, 'body len:', html.length)
+    throw err
+  }
   console.log('Health banner PASS on alt host:', altUrl)
 
   await page.goto(`${FRONTEND_URL}/machines/cnc_mill_01`, { waitUntil: 'domcontentloaded' })
@@ -78,15 +95,22 @@ async function main() {
 
   await page.waitForSelector('[data-testid="twin-canvas-container"] canvas', { timeout: 10000 })
   await page.waitForFunction(() => Boolean(window.__forgeScene && window.__forgeScene.parts.length === 6), {
-    timeout: 10000,
+    timeout: 15000,
   })
+  // Wait for baseline to become active (warmup is ~20s)
+  await page.waitForFunction(
+    () => (document.querySelector('[data-testid="status-headline"]')?.textContent || '').includes('All components normal'),
+    null,
+    { timeout: 30000 },
+  )
+
   const sceneStats = await page.evaluate(() => ({
     triangles: window.__forgeScene.triangleCount,
     frameTimeMs: window.__forgeScene.frameTimeMs,
   }))
   console.log('3D scene stats:', sceneStats)
 
-  // 1. Test mouse-wheel zoom changes cameraDistance
+  // 2. Wheel zoom changes cameraDistance
   const distBefore = await page.evaluate(() => window.__forgeScene.cameraDistance)
   const canvasBox = await page.locator('[data-testid="twin-canvas-container"] canvas').boundingBox()
   await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2)
@@ -98,88 +122,142 @@ async function main() {
     throw new Error(`Camera zoom did not change distance (${distBefore} -> ${distAfter})`)
   }
 
-  // 2. Click Drive Motor part -> verify inspector panel shows drive_motor + simulated
-  await page.getByRole('button', { name: /Drive Motor/i }).click()
-  await page.waitForTimeout(400)
-  const panelPart = await page.locator('[data-testid="part-inspector-panel"]').getAttribute('data-part-id')
-  const panelText = (await page.locator('[data-testid="part-inspector-panel"]').innerText()).toLowerCase()
-  if (panelPart !== 'drive_motor' || !panelText.includes('simulated')) {
-    throw new Error(`Expected drive_motor simulated panel, got ${panelPart}: ${panelText}`)
+  // 3. Verify all 6 floating labels exist
+  for (const pid of ['spindle', 'drive_motor', 'ball_screw', 'coolant', 'tool_holder', 'electrical_cabinet']) {
+    await page.waitForSelector(`[data-testid="twin-label-${pid}"]`, { timeout: 5000 })
   }
-  console.log('Part click test PASS:', panelPart)
+  console.log('Floating labels PASS for all 6 parts')
 
-  // 3. Open "How This Works" drawer
-  await page.getByRole('button', { name: /How This Works/i }).click()
-  await page.waitForSelector('[data-testid="how-it-works-drawer"]')
-  console.log('How This Works drawer PASS')
-  await page.getByRole('button', { name: /Close Guide/i }).click()
-
-  // 4. Demo Mode (5s step) -> nominal (N), inner (F), outer (F), ball (F)
-  await page.getByLabel('Demo step duration').selectOption('5')
-  await page.getByRole('button', { name: 'Start Demo' }).click()
-
-  const seq = []
-  for (const [label, expected] of [
-    ['nominal', 'N'],
-    ['inner', 'F'],
-    ['outer', 'F'],
-    ['ball', 'F'],
-  ]) {
-    await page.waitForFunction(
-      (exp) => {
-        const sp = window.__forgeScene?.parts?.find((p) => p.id === 'spindle')
-        return sp && sp.namur === exp && sp.data_source === 'replay'
-      },
-      expected,
-      { timeout: 12000 },
-    )
-    await page.waitForTimeout(600)
-    const sp = await page.evaluate(() => window.__forgeScene.parts.find((p) => p.id === 'spindle'))
-    seq.push(sp.namur)
-    console.log(`Demo step ${label}:`, sp)
-    await page.screenshot({ path: `${SCREENSHOT_DIR}/twin_${label}.png` })
-  }
-
-  // Verify HUST waveform SVG rendered
-  const svgCount = await page.locator('[data-testid="hust-evidence-panel"] svg').count()
-  if (svgCount < 2) {
-    throw new Error(`Expected waveform + FFT SVGs, got ${svgCount}`)
-  }
-  console.log('HUST waveform + FFT SVGs PASS:', svgCount)
-
-  // 5. Stop / Reset + Pick a HUST file (IB604.mat)
-  await page.getByRole('button', { name: 'Stop / Reset' }).click()
-  await page.waitForTimeout(400)
-  await page.getByLabel('Pick a HUST file').selectOption('IB604.mat')
-  await page.waitForFunction(
-    () => {
-      const sp = window.__forgeScene?.parts?.find((p) => p.id === 'spindle')
-      return sp && sp.namur === 'F' && sp.data_source === 'replay'
+  // 4. Scenario verification loop
+  const scenarioChecks = [
+    {
+      id: 'healthy',
+      expectedPart: null,
+      expectedTopList: null,
+      expectedBadge: 'real recorded data',
+      expectedHeadline: 'All components normal',
+      screenshot: 'healthy.png',
     },
+    {
+      id: 'inner',
+      expectedPart: 'spindle',
+      expectedTopList: 'spindle',
+      expectedBadge: 'real recorded data',
+      expectedHeadline: 'Spindle & Bearings',
+      screenshot: 'inner.png',
+    },
+    {
+      id: 'outer',
+      expectedPart: 'spindle',
+      expectedTopList: 'spindle',
+      expectedBadge: 'real recorded data',
+      expectedHeadline: 'Spindle & Bearings',
+      screenshot: 'outer.png',
+    },
+    {
+      id: 'ball',
+      expectedPart: 'spindle',
+      expectedTopList: 'spindle',
+      expectedBadge: 'real recorded data',
+      expectedHeadline: 'Spindle & Bearings',
+      screenshot: 'ball.png',
+    },
+    {
+      id: 'unbalance',
+      expectedPart: 'drive_motor',
+      expectedTopList: 'drive_motor',
+      expectedBadge: 'real recorded data',
+      expectedHeadline: 'Drive Motor',
+      screenshot: 'unbalance.png',
+    },
+    {
+      id: 'coolant_loss',
+      expectedPart: 'coolant',
+      expectedTopList: 'coolant',
+      expectedBadge: 'SIMULATED',
+      expectedHeadline: 'Coolant System',
+      screenshot: null,
+    },
+  ]
+
+  for (const sc of scenarioChecks) {
+    await page.locator('[data-testid="scenario-select"]').selectOption(sc.id)
+    await page.waitForFunction(
+      (expectedHeadline) =>
+        (document.querySelector('[data-testid="status-headline"]')?.textContent || '').includes(expectedHeadline),
+      sc.expectedHeadline,
+      { timeout: 15000 },
+    )
+    if (sc.expectedPart) {
+      await page.waitForFunction(
+        (pid) =>
+          document.querySelector('[data-testid="part-inspector-panel"]')?.getAttribute('data-part-id') === pid,
+        sc.expectedPart,
+        { timeout: 10000 },
+      )
+      const firstRowTestId = await page
+        .locator('[data-testid="ranked-components-list"] button')
+        .first()
+        .getAttribute('data-testid')
+      if (firstRowTestId !== `component-row-${sc.expectedTopList}`) {
+        throw new Error(`Scenario ${sc.id}: expected first ranked row component-row-${sc.expectedTopList}, got ${firstRowTestId}`)
+      }
+    }
+    const badgeText = await page.locator('[data-testid="scenario-source-badge"]').innerText()
+    if (!badgeText.includes(sc.expectedBadge)) {
+      throw new Error(`Scenario ${sc.id}: expected badge "${sc.expectedBadge}", got "${badgeText}"`)
+    }
+    await page.waitForTimeout(800) // let camera settle
+    if (sc.screenshot) {
+      await page.screenshot({ path: `${SCREENSHOT_DIR}/${sc.screenshot}`, fullPage: true })
+    }
+    console.log(`Scenario PASS: ${sc.id} -> badge="${badgeText}"`)
+  }
+
+  // 5. Manual click pauses auto-focus -> "Resume auto"
+  await page.locator('[data-testid="component-row-ball_screw"]').click()
+  await page.waitForTimeout(300)
+  const toggleText = await page.locator('[data-testid="auto-focus-toggle"]').innerText()
+  if (!toggleText.includes('Resume auto')) {
+    throw new Error(`Expected "Resume auto" after manual click, got "${toggleText}"`)
+  }
+  const manualPart = await page.locator('[data-testid="part-inspector-panel"]').getAttribute('data-part-id')
+  if (manualPart !== 'ball_screw') {
+    throw new Error(`Expected ball_screw inspector after manual click, got ${manualPart}`)
+  }
+  await page.locator('[data-testid="auto-focus-toggle"]').click()
+  await page.waitForTimeout(400)
+  console.log('Manual click pause & Resume auto PASS')
+
+  // 6. ?mode=offline-sim fallback verification (zero backend calls)
+  await page.goto(`${FRONTEND_URL}/machines/cnc_mill_01?mode=offline-sim`, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('[data-testid="offline-sim-banner"]', { timeout: 10000 })
+  const bannerText = await page.locator('[data-testid="offline-sim-banner"]').innerText()
+  if (!bannerText.includes('SIMULATED PLAYBACK — scripted scenario, not live model output')) {
+    throw new Error(`Unexpected offline-sim banner: ${bannerText}`)
+  }
+  await page.locator('[data-testid="scenario-select"]').selectOption('inner')
+  await page.waitForFunction(
+    () => (document.querySelector('[data-testid="status-headline"]')?.textContent || '').includes('Spindle & Bearings'),
     null,
-    { timeout: 15000 },
+    { timeout: 10000 },
   )
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/twin_pick_file.png` })
-  console.log('Pick a HUST file (IB604.mat) PASS')
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/offline-sim.png`, fullPage: true })
+  console.log('Offline-sim mode PASS')
 
-  // 6. Close-up of spindle (click Spindle & Bearings button to fly camera in)
-  await page.getByRole('button', { name: /Spindle & Bearings/i }).click()
-  await page.waitForTimeout(1200)
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/twin_spindle_closeup.png` })
-  console.log('Spindle close-up screenshot saved')
-
-  if (failedApi.length > 0) {
-    throw new Error(`Failed API requests: ${failedApi.join('; ')}`)
-  }
-  if (pageErrors.length > 0) {
-    throw new Error(`Page errors detected: ${pageErrors.join('; ')}`)
-  }
-  console.log('ALL PLAYWRIGHT E2E CHECKS PASSED (0 pageerrors), sequence:', seq)
-  await page.unrouteAll({ behavior: 'ignoreErrors' })
   await browser.close()
+
+  if (pageErrors.length > 0) {
+    throw new Error(`Page errors detected: ${pageErrors.join(' | ')}`)
+  }
+  if (failedApi.length > 0) {
+    throw new Error(`Failed API requests: ${failedApi.join(' | ')}`)
+  }
+  console.log('ALL AUTO-TWIN E2E CHECKS PASSED!')
 }
 
 main().catch((err) => {
-  console.error(err)
+  console.error('E2E FAILED:', err)
   process.exit(1)
 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -13,12 +13,15 @@ import {
   YAxis,
 } from 'recharts'
 import {
+  clearSimulatorOverrides,
   fetchMachine,
   fetchReplayFiles,
+  fetchScenarios,
   inferDataSource,
+  setSimulatorOverrides,
   stopReplay,
   triggerReplayFile,
-  triggerReplayPreset,
+  triggerScenario,
 } from '../api/client'
 import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
 import { DataSourceBadge } from '../components/DataSourceBadge'
@@ -27,23 +30,32 @@ import { NamurBadge } from '../components/NamurBadge'
 import { PartInspectorPanel } from '../components/PartInspectorPanel'
 import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
-import type { DataSourceKind } from '../types/forge'
+import type { DataSourceKind, NamurCode, PartHealth } from '../types/forge'
+import { buildOfflineSnapshot, OFFLINE_SCENARIOS } from '../utils/offlineSim'
 
 interface RiskSample {
   t: string
   risk: number
 }
 
-const DEMO_STEPS: Array<{ preset: 'nominal' | 'inner' | 'outer' | 'ball'; caption: string }> = [
+const NAMUR_SEVERITY: Record<NamurCode, number> = {
+  F: 4,
+  O: 3,
+  M: 2,
+  C: 1,
+  N: 0,
+}
+
+const DEMO_STEPS: Array<{ preset: 'healthy' | 'inner' | 'outer' | 'ball'; caption: string }> = [
   {
-    preset: 'nominal',
+    preset: 'healthy',
     caption:
       'Step 1/4 — Replaying N604.mat (400 W normal). Model trained on healthy 0/200 W data only (N600, N602); N604 was never seen in training.',
   },
   {
     preset: 'inner',
     caption:
-      'Step 2/4 — Replaying I604.mat (400 W inner-race fault, unseen). Trained on healthy data only; watch spindle pulse red (NAMUR F).',
+      'Step 2/4 — Replaying I604.mat (400 W inner-race fault, unseen). Auto-focus flies to Spindle & Bearings (NAMUR F).',
   },
   {
     preset: 'outer',
@@ -57,17 +69,49 @@ const DEMO_STEPS: Array<{ preset: 'nominal' | 'inner' | 'outer' | 'ball'; captio
   },
 ]
 
+function sortPartsWorstFirst(parts: PartHealth[]): PartHealth[] {
+  return [...parts].sort((a, b) => {
+    const sevDiff = (NAMUR_SEVERITY[b.namur_code] ?? 0) - (NAMUR_SEVERITY[a.namur_code] ?? 0)
+    if (sevDiff !== 0) return sevDiff
+    return b.risk_ema - a.risk_ema
+  })
+}
+
+function buildStatusHeadline(parts: PartHealth[], baselineState: string): string {
+  if (baselineState === 'collecting') {
+    return 'Collecting healthy baseline windows across all components…'
+  }
+  const ranked = sortPartsWorstFirst(parts)
+  const worst = ranked[0]
+  if (!worst || worst.namur_code === 'N' || worst.namur_code === 'C') {
+    return 'All components normal.'
+  }
+  const attr = worst.attribution
+  if (attr) {
+    const absZ = Math.abs(attr.top_z).toFixed(1)
+    const dir = attr.top_z >= 0 ? 'above' : 'below'
+    return `${worst.label}: ${worst.namur_label}. ${attr.top_sensor} ${absZ}σ ${dir} baseline.`
+  }
+  return `${worst.label}: ${worst.namur_label} (Risk Index ${worst.risk_ema.toFixed(0)}/100).`
+}
+
 export function MachineTwinPage() {
   const { id } = useParams<{ id: string }>()
   const machineId = id ?? 'cnc_mill_01'
   const selectedPartId = useForgeStore((s) => s.selectedPartId)
   const setSelectedPartId = useForgeStore((s) => s.setSelectedPartId)
   const setSelectedMachineId = useForgeStore((s) => s.setSelectedMachineId)
+  const autoFocus = useForgeStore((s) => s.autoFocus)
+  const setAutoFocus = useForgeStore((s) => s.setAutoFocus)
+  const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
+  const setOfflineSimMode = useForgeStore((s) => s.setOfflineSimMode)
 
+  const [autoFocusPaused, setAutoFocusPaused] = useState(false)
   const [history, setHistory] = useState<RiskSample[]>([])
   const [replayMsg, setReplayMsg] = useState<string | null>(null)
   const [replayError, setReplayError] = useState<string | null>(null)
-  const [activePreset, setActivePreset] = useState<string | null>(null)
+  const [selectedScenario, setSelectedScenario] = useState<string>('healthy')
+  const [offlineTick, setOfflineTick] = useState(0)
 
   const [demoRunning, setDemoRunning] = useState(false)
   const [demoStepIdx, setDemoStepIdx] = useState(0)
@@ -76,6 +120,17 @@ export function MachineTwinPage() {
 
   const [selectedFile, setSelectedFile] = useState('')
   const [howItWorksOpen, setHowItWorksOpen] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+
+  const [manualSliders, setManualSliders] = useState<Record<string, number>>({
+    spindle_vib_rms: 0.3,
+    motor_temp: 62.0,
+    motor_current: 11.5,
+    cutting_force: 320.0,
+    coolant_flow: 12.5,
+    cabinet_temp: 38.0,
+    power_draw: 7.2,
+  })
 
   useEffect(() => {
     setSelectedMachineId(machineId)
@@ -88,24 +143,78 @@ export function MachineTwinPage() {
     }
   }, [])
 
+  // Offline-sim deterministic ticker
+  useEffect(() => {
+    if (!offlineSimMode) return
+    const timer = window.setInterval(() => {
+      setOfflineTick((t) => t + 1)
+    }, 600)
+    return () => window.clearInterval(timer)
+  }, [offlineSimMode])
+
   const { data: polledMachine, isLoading, isError } = useQuery({
     queryKey: ['machine', machineId],
     queryFn: () => fetchMachine(machineId),
     refetchInterval: 2_500,
+    enabled: !offlineSimMode,
   })
+
   const { data: replayFiles = [] } = useQuery({
     queryKey: ['replay-files'],
     queryFn: fetchReplayFiles,
     staleTime: 60_000,
+    enabled: !offlineSimMode,
   })
 
-  const { snapshot: streamMachine, connected: sseConnected } = useMachineStream(machineId)
-  const machine = streamMachine ?? polledMachine
+  const { data: scenarioInfo } = useQuery({
+    queryKey: ['scenarios'],
+    queryFn: fetchScenarios,
+    staleTime: 15_000,
+    enabled: !offlineSimMode,
+  })
+
+  const { snapshot: streamMachine, connected: sseConnected } = useMachineStream(
+    offlineSimMode ? '' : machineId,
+  )
+
+  const offlineMachine = useMemo(
+    () => (offlineSimMode ? buildOfflineSnapshot(selectedScenario, offlineTick) : null),
+    [offlineSimMode, selectedScenario, offlineTick],
+  )
+
+  const machine = offlineSimMode ? offlineMachine : (streamMachine ?? polledMachine)
+  const scenarios = offlineSimMode
+    ? OFFLINE_SCENARIOS
+    : (scenarioInfo?.scenarios ?? OFFLINE_SCENARIOS)
+
+  const hasLiveNode = useMemo(
+    () => (machine?.parts ?? []).some((p) => p.data_source === 'live node'),
+    [machine?.parts],
+  )
+
+  const rankedParts = useMemo(
+    () => sortPartsWorstFirst(machine?.parts ?? []),
+    [machine?.parts],
+  )
+
+  // Auto-focus effect: fly to highest-severity faulty component; overview when all normal
+  useEffect(() => {
+    if (!machine || !autoFocus || autoFocusPaused) return
+    const worst = rankedParts[0]
+    const targetId =
+      worst && worst.namur_code !== 'N' && worst.namur_code !== 'C' ? worst.part_id : null
+    if (targetId !== selectedPartId) {
+      setSelectedPartId(targetId)
+    }
+  }, [machine, rankedParts, autoFocus, autoFocusPaused, selectedPartId, setSelectedPartId])
 
   const activePart =
-    machine?.parts.find((p) => p.part_id === selectedPartId) ?? machine?.parts[0] ?? null
-  const spindlePart = machine?.parts.find((p) => p.part_id === 'spindle') ?? activePart
-  const replayMeta = spindlePart?.replay_meta ?? null
+    machine?.parts.find((p) => p.part_id === selectedPartId) ?? rankedParts[0] ?? null
+  const replayPart =
+    machine?.parts.find((p) => p.replay_meta?.active) ??
+    machine?.parts.find((p) => p.part_id === 'spindle') ??
+    activePart
+  const replayMeta = replayPart?.replay_meta ?? null
 
   useEffect(() => {
     if (!activePart) return
@@ -116,17 +225,22 @@ export function MachineTwinPage() {
     })
   }, [activePart?.part_id, activePart?.last_ts, activePart?.risk_ema])
 
-  const runPreset = async (preset: 'nominal' | 'inner' | 'outer' | 'ball') => {
+  const runScenario = async (scenarioId: string) => {
     setReplayError(null)
-    setActivePreset(preset)
-    setSelectedPartId('spindle')
-    setReplayMsg(`Starting ${preset}…`)
+    setSelectedScenario(scenarioId)
+    setAutoFocusPaused(false)
+    if (!autoFocus) setAutoFocus(true)
+    if (offlineSimMode) {
+      setReplayMsg(`Offline scripted playback: ${scenarioId}`)
+      return
+    }
+    setReplayMsg(`Starting scenario "${scenarioId}"…`)
     try {
-      const res = await triggerReplayPreset(preset)
-      setReplayMsg(`Replaying ${res.file} on ${res.machine_id}/spindle`)
+      const res = await triggerScenario(scenarioId)
+      setReplayMsg(`Scenario "${res.scenario}" active (${res.data_source})`)
     } catch (err) {
       setReplayMsg(null)
-      setReplayError(err instanceof Error ? err.message : 'Replay request failed')
+      setReplayError(err instanceof Error ? err.message : 'Scenario request failed')
     }
   }
 
@@ -135,7 +249,7 @@ export function MachineTwinPage() {
     setDemoRunning(true)
     const advance = async (idx: number) => {
       setDemoStepIdx(idx)
-      await runPreset(DEMO_STEPS[idx].preset)
+      await runScenario(DEMO_STEPS[idx].preset)
       if (idx + 1 < DEMO_STEPS.length) {
         demoTimerRef.current = window.setTimeout(() => {
           void advance(idx + 1)
@@ -156,9 +270,11 @@ export function MachineTwinPage() {
     }
     setDemoRunning(false)
     setDemoStepIdx(0)
-    setActivePreset(null)
+    setSelectedScenario('healthy')
+    setAutoFocusPaused(false)
     setReplayMsg(null)
     setReplayError(null)
+    if (offlineSimMode) return
     try {
       await stopReplay()
     } catch {
@@ -166,33 +282,78 @@ export function MachineTwinPage() {
     }
   }
 
-  if (isLoading) return <div className="text-sm text-slate-400">Loading 3D twin…</div>
-  if (isError || !machine) {
+  const handleManualPartSelect = (pid: string | null) => {
+    setSelectedPartId(pid)
+    if (pid !== null) {
+      setAutoFocusPaused(true)
+    } else {
+      setAutoFocusPaused(false)
+    }
+  }
+
+  const handleToggleAutoFocus = () => {
+    if (autoFocusPaused) {
+      setAutoFocusPaused(false)
+      setAutoFocus(true)
+    } else {
+      setAutoFocus(!autoFocus)
+    }
+  }
+
+  if (!offlineSimMode && isLoading) {
+    return <div className="text-sm text-slate-400">Loading 3D twin…</div>
+  }
+  if (!machine || (!offlineSimMode && isError)) {
     return <div className="text-sm text-red-400">Machine &ldquo;{machineId}&rdquo; not found.</div>
   }
 
-  const dataSource: DataSourceKind =
-    spindlePart?.data_source === 'replay' ? 'replay' : inferDataSource(machine)
+  const activeScenarioDef = scenarios.find((s) => s.id === selectedScenario)
+  const scenarioSourceLabel =
+    activeScenarioDef?.data_source === 'real replay'
+      ? 'real recorded data (replay)'
+      : activeScenarioDef?.data_source === 'published synthetic'
+        ? 'published synthetic (AI4I 2020)'
+        : 'SIMULATED'
+
+  const machineDataSource: DataSourceKind =
+    activePart?.data_source_label === 'real replay' || activePart?.data_source === 'replay'
+      ? 'real replay'
+      : inferDataSource(machine)
+
+  const headline = buildStatusHeadline(machine.parts, machine.baseline_state)
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/75 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-slate-100">
-              {machine.display_name || machine.machine_id}
+      {/* Status Headline + Small Machine Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/80 px-4 py-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <NamurBadge code={machine.namur_code} label={machine.namur_label} />
+            <h1
+              data-testid="status-headline"
+              className="text-base font-bold text-slate-100 md:text-lg"
+            >
+              {headline}
             </h1>
-            <p className="font-mono text-xs text-slate-400">
-              {machine.machine_id} · baseline: {machine.baseline_state} ({machine.baseline_pct.toFixed(0)}%)
-            </p>
           </div>
-          <NamurBadge code={machine.namur_code} label={machine.namur_label} />
-          <DataSourceBadge source={dataSource} />
-          <BaselineCoverageBadge coverage={machine.baseline_coverage} />
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
+            <span>{machine.display_name || machine.machine_id}</span>
+            <span>·</span>
+            <span>Machine Risk: {machine.overall_risk.toFixed(1)}/100</span>
+            <span>·</span>
+            <span>Baseline: {machine.baseline_state} ({machine.baseline_pct.toFixed(0)}%)</span>
+            <BaselineCoverageBadge coverage={machine.baseline_coverage} />
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="rounded border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-cyan-400"
+          >
+            {advancedOpen ? 'Close Engineer' : 'Advanced / engineer'}
+          </button>
           <button
             type="button"
             onClick={() => setHowItWorksOpen((v) => !v)}
@@ -202,21 +363,15 @@ export function MachineTwinPage() {
           </button>
           <span
             className={`rounded border px-2 py-0.5 text-[11px] font-mono ${
-              sseConnected
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                : 'border-slate-700 bg-slate-800 text-slate-400'
+              offlineSimMode
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                : sseConnected
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-slate-700 bg-slate-800 text-slate-400'
             }`}
           >
-            {sseConnected ? 'SSE live' : 'polling'}
+            {offlineSimMode ? 'offline-sim' : sseConnected ? 'SSE live' : 'polling'}
           </span>
-          <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400">
-              Machine Risk Index
-            </div>
-            <div className="font-mono text-2xl font-bold text-slate-100">
-              {machine.overall_risk.toFixed(1)}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -229,20 +384,23 @@ export function MachineTwinPage() {
           <h3 className="mb-2 text-sm font-semibold text-cyan-300">How F.O.R.G.E. v4.0 Works</h3>
           <ul className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
             <li>
-              <strong>Data sources:</strong> Spindle can be driven by real HUST bearing recordings (
-              <code>hust_bearing</code>, 51,200 Hz); all other parts use labeled <strong>simulated</strong> data.
+              <strong>Data sources per component:</strong> Spindle bearings use real{' '}
+              <strong>HUST</strong> recordings (51.2 kHz); Drive Motor imbalance/misalignment use{' '}
+              real <strong>MaFaulDa</strong> recordings (50 kHz); Tool &amp; Holder uses{' '}
+              <strong>UCI AI4I 2020</strong> (published synthetic); Coolant, Ball Screw &amp; Cabinet are{' '}
+              <strong>SIMULATED</strong>.
             </li>
             <li>
-              <strong>Zero-label training:</strong> Unsupervised per-part <code>IsolationForest</code> trained
-              strictly on healthy windows (<code>N600.mat</code>, <code>N602.mat</code> at 0/200 W).
+              <strong>Zero-label training:</strong> Unsupervised per-part <code>IsolationForest</code>{' '}
+              trained strictly on healthy baseline windows.
             </li>
             <li>
               <strong>Risk Index (0–100):</strong> Heuristic severity index calibrated from training{' '}
               <code>healthy_median</code> &amp; <code>healthy_iqr</code> — <strong>not a probability</strong>.
             </li>
             <li>
-              <strong>Z-score attribution:</strong> Reports which features deviate most from baseline —{' '}
-              <strong>not a fault-type classifier</strong>.
+              <strong>Features deviating most:</strong> Z-score attribution reports which features deviate most —{' '}
+              <strong>not a fault-type diagnosis</strong>.
             </li>
             <li className="md:col-span-2 text-slate-400">
               <strong>Benchmarked HUST Pooled Primary (docs/benchmark.md, 150 s normal):</strong> AUROC{' '}
@@ -253,9 +411,143 @@ export function MachineTwinPage() {
         </div>
       )}
 
-      {/* Demo Mode & Replay Controls */}
+      {/* Advanced / Engineer Drawer */}
+      {advancedOpen && (
+        <div
+          data-testid="advanced-drawer"
+          className="rounded-lg border border-amber-500/30 bg-slate-900/90 p-4 text-xs text-slate-200 flex flex-col gap-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div>
+              <h3 className="text-sm font-semibold text-amber-300">Advanced / Engineer Controls</h3>
+              <p className="text-[11px] text-slate-400">
+                Manual simulator sensor overrides and browser-only offline-sim fallback toggle.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="offline-sim-toggle"
+                onClick={() => setOfflineSimMode(!offlineSimMode)}
+                className={`rounded border px-2.5 py-1 text-xs font-semibold ${
+                  offlineSimMode
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-amber-400'
+                }`}
+              >
+                Offline-sim mode: {offlineSimMode ? 'ON' : 'OFF'}
+              </button>
+              {!offlineSimMode && (
+                <button
+                  type="button"
+                  onClick={() => void clearSimulatorOverrides(machineId)}
+                  className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:border-cyan-400"
+                >
+                  Clear Overrides
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+            {[
+              { key: 'spindle_vib_rms', label: 'Spindle Vib RMS', min: 0.1, max: 2.5, step: 0.05 },
+              { key: 'motor_temp', label: 'Motor Temp (°C)', min: 40, max: 130, step: 1 },
+              { key: 'motor_current', label: 'Motor Current (A)', min: 5, max: 25, step: 0.5 },
+              { key: 'cutting_force', label: 'Cutting Force (N)', min: 150, max: 700, step: 10 },
+              { key: 'coolant_flow', label: 'Coolant Flow (L/m)', min: 0.5, max: 20, step: 0.5 },
+              { key: 'cabinet_temp', label: 'Cabinet Temp (°C)', min: 25, max: 95, step: 1 },
+              { key: 'power_draw', label: 'Power Draw (kW)', min: 3, max: 20, step: 0.5 },
+            ].map((s) => (
+              <label key={s.key} className="flex flex-col gap-1 rounded border border-slate-800 bg-slate-950/60 p-2">
+                <div className="flex justify-between font-mono text-[11px]">
+                  <span className="text-slate-300">{s.label}</span>
+                  <span className="text-cyan-300">{manualSliders[s.key]}</span>
+                </div>
+                <input
+                  type="range"
+                  min={s.min}
+                  max={s.max}
+                  step={s.step}
+                  value={manualSliders[s.key]}
+                  disabled={offlineSimMode}
+                  onChange={(e) => {
+                    const v = Number(e.target.value)
+                    setManualSliders((prev) => ({ ...prev, [s.key]: v }))
+                    void setSimulatorOverrides(machineId, { [s.key]: v })
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Scenario Selector + Demo Mode */}
       <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-300">
+              <span>Scenario:</span>
+              <select
+                data-testid="scenario-select"
+                aria-label="Scenario"
+                value={selectedScenario}
+                onChange={(e) => void runScenario(e.target.value)}
+                className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100"
+              >
+                {scenarios.map((sc) => (
+                  <option key={sc.id} value={sc.id}>
+                    {sc.label}
+                  </option>
+                ))}
+                {hasLiveNode && <option value="live">Live source (edge ingest)</option>}
+              </select>
+            </label>
+
+            <span
+              data-testid="scenario-source-badge"
+              className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                scenarioSourceLabel.includes('real')
+                  ? 'border-purple-400/50 bg-purple-500/15 text-purple-200'
+                  : scenarioSourceLabel.includes('published')
+                    ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                    : 'border-slate-500/50 bg-slate-700/60 text-slate-200'
+              }`}
+            >
+              {scenarioSourceLabel}
+            </span>
+
+            {!offlineSimMode && (
+              <select
+                aria-label="Pick a HUST file"
+                value={selectedFile}
+                onChange={async (e) => {
+                  const fn = e.target.value
+                  setSelectedFile(fn)
+                  if (!fn) return
+                  setReplayError(null)
+                  setAutoFocusPaused(false)
+                  try {
+                    const res = await triggerReplayFile(fn)
+                    setSelectedScenario(res.preset)
+                    setReplayMsg(`Replaying ${res.file} (${res.preset}) on ${res.machine_id}/spindle`)
+                  } catch (err) {
+                    setReplayError(err instanceof Error ? err.message : 'File replay failed')
+                  }
+                }}
+                className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200"
+              >
+                <option value="">Pick a HUST file…</option>
+                {replayFiles.map((f) => (
+                  <option key={f.file} value={f.file}>
+                    {f.file} ({f.fault_type}, {f.bearing_model}, {f.load_w})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -286,115 +578,48 @@ export function MachineTwinPage() {
               </select>
             </label>
           </div>
-
-          {/* Preset buttons + Pick a file */}
-          <div className="flex flex-wrap items-center gap-2">
-            {(['nominal', 'inner', 'outer', 'ball'] as const).map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => void runPreset(preset)}
-                className={`rounded border px-2.5 py-1 text-xs font-medium capitalize ${
-                  activePreset === preset
-                    ? 'border-purple-400 bg-purple-500/30 text-purple-100'
-                    : 'border-purple-500/40 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20'
-                }`}
-              >
-                {preset}
-              </button>
-            ))}
-
-            <select
-              aria-label="Pick a HUST file"
-              value={selectedFile}
-              onChange={async (e) => {
-                const fn = e.target.value
-                setSelectedFile(fn)
-                if (!fn) return
-                setReplayError(null)
-                setSelectedPartId('spindle')
-                setActivePreset(fn)
-                try {
-                  const res = await triggerReplayFile(fn)
-                  setReplayMsg(`Replaying ${res.file} (${res.preset}) on ${res.machine_id}/spindle`)
-                } catch (err) {
-                  setReplayError(err instanceof Error ? err.message : 'File replay failed')
-                }
-              }}
-              className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
-            >
-              <option value="">Pick a HUST file…</option>
-              {replayFiles.map((f) => (
-                <option key={f.file} value={f.file}>
-                  {f.file} ({f.fault_type}, {f.bearing_model}, {f.load_w})
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
 
-        {/* Caption bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
           <span>
             {demoRunning
               ? DEMO_STEPS[demoStepIdx].caption
               : replayMeta
-                ? `Active file: ${replayMeta.file} (bearing ${replayMeta.bearing_model}, ${replayMeta.load_w}) · Baseline trained on: ${replayMeta.baseline_files.join(', ')}`
-                : replayMsg ?? 'Click "Start Demo" or a preset to drive the spindle with real HUST bearing data.'}
+                ? `Active file: ${replayMeta.file} (${replayMeta.bearing_model}, ${replayMeta.load_w}) · Baseline: ${replayMeta.baseline_files.join(', ')}`
+                : replayMsg ?? 'Select a scenario or click Start Demo; camera auto-focuses on the worst component.'}
           </span>
           {replayError && <span className="text-red-400">{replayError}</span>}
         </div>
       </div>
 
-      {/* Part quick-select strip */}
-      <div className="flex flex-wrap gap-2">
-        {machine.parts.map((p) => {
-          const isSel = activePart?.part_id === p.part_id
-          return (
-            <button
-              key={p.part_id}
-              type="button"
-              onClick={() => setSelectedPartId(p.part_id)}
-              className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition ${
-                isSel
-                  ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100'
-                  : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
-              }`}
-            >
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.namur_color }} />
-              <span>{p.label}</span>
-              <span className="font-mono text-slate-400">
-                {p.namur_code} · {p.risk_ema.toFixed(0)} ({p.data_source})
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
+      {/* Main Grid: 3D Twin + Ranked Components + Per-Component Cards */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-4 lg:col-span-7">
           <MachineTwin3D
             machineId={machine.machine_id}
             parts={machine.parts}
-            selectedPartId={activePart?.part_id ?? null}
-            dataSource={dataSource}
-            activePreset={activePreset}
-            onSelectPart={(pid) => setSelectedPartId(pid)}
+            selectedPartId={selectedPartId}
+            dataSource={machineDataSource}
+            activePreset={selectedScenario}
+            autoFocus={autoFocus}
+            autoFocusPaused={autoFocusPaused}
+            onToggleAutoFocus={handleToggleAutoFocus}
+            onSelectPart={handleManualPartSelect}
           />
 
-          {/* Live HUST Waveform & FFT Spectrum */}
+          {/* Live Vibration Waveform & FFT Spectrum */}
           <div
             data-testid="hust-evidence-panel"
             className="grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-slate-900/75 p-4 md:grid-cols-2"
           >
             <div>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                HUST bearing vibration (replayed real data)
+                Vibration waveform (replayed real data)
               </h3>
               <p className="mb-2 text-[11px] text-slate-400">
-                {replayMeta
-                  ? `Recorded vibration excerpt from ${replayMeta.file}, window ${replayMeta.waveform_window_idx ?? 0} (1,024 samples @ 51.2 kHz)`
-                  : 'Start a replay preset to view live HUST vibration'}
+                {replayMeta && replayMeta.waveform.length > 0
+                  ? `Recorded vibration excerpt from ${replayMeta.file}, window ${replayMeta.waveform_window_idx ?? 0} (1,024 samples @ ${replayMeta.fs_label ?? '51.2 kHz'})`
+                  : 'Select Bearing wear (HUST) or Unbalance/Misalignment (MaFaulDa) to view recorded waveform'}
               </p>
               <div className="h-32 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -420,9 +645,9 @@ export function MachineTwinPage() {
                 Computed features per window
               </h3>
               <p className="mb-2 text-[11px] text-slate-400">
-                {replayMeta
-                  ? `Window ${replayMeta.window_idx ?? 0} · 5 FFT bands up to 25.6 kHz Nyquist`
-                  : '5 FFT bands up to 25.6 kHz Nyquist'}
+                {replayMeta && replayMeta.fft_bands.length > 0
+                  ? `Window ${replayMeta.window_idx ?? 0} · 5 FFT bands up to ${replayMeta.nyquist_label ?? '25.6 kHz'} Nyquist`
+                  : '5 FFT bands up to Nyquist'}
               </p>
               <div className="h-32 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -439,43 +664,61 @@ export function MachineTwinPage() {
               </div>
             </div>
           </div>
-
-          <div className="rounded-lg border border-slate-800 bg-slate-900/75 p-4">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Live Risk Index Trend — {activePart?.label ?? 'Part'} (0–100 index, not probability)
-            </h3>
-            <div className="h-36 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={history}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="t" stroke="#64748b" fontSize={10} />
-                  <YAxis domain={[0, 100]} stroke="#64748b" fontSize={10} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0f172a',
-                      borderColor: '#334155',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="risk"
-                    stroke="#22d3ee"
-                    strokeWidth={2}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
         </div>
 
-        <div className="lg:col-span-5">
+        {/* Right column: Ranked Components List + Focused Component Cards */}
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          {/* Ranked Components List (worst first) */}
+          <div
+            data-testid="ranked-components-list"
+            className="rounded-lg border border-slate-800 bg-slate-900/80 p-3"
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Components (worst first)
+              </h2>
+              <span className="text-[11px] text-slate-400">Click row to focus</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {rankedParts.map((p) => {
+                const isFocused = activePart?.part_id === p.part_id
+                const src = p.data_source_label || p.data_source
+                return (
+                  <button
+                    key={p.part_id}
+                    type="button"
+                    data-testid={`component-row-${p.part_id}`}
+                    onClick={() => handleManualPartSelect(p.part_id)}
+                    className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition ${
+                      isFocused
+                        ? 'border-cyan-400 bg-cyan-500/10 text-slate-100'
+                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: p.namur_color }}
+                      />
+                      <span className="truncate font-medium">{p.label}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <DataSourceBadge source={src} />
+                      <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px]">
+                        {p.namur_code} · {p.risk_ema.toFixed(0)}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
           <PartInspectorPanel
             part={activePart}
-            dataSource={dataSource}
+            dataSource={machineDataSource}
             baselineCoverage={machine.baseline_coverage}
+            riskHistory={history}
           />
         </div>
       </div>

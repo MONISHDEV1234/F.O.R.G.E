@@ -60,23 +60,45 @@ class MachineSimulator:
         self.device_key = device_key
         self.fault_mode: str = "nominal"
         self._fault_progress: float = 0.0  # 0→1 over time for gradual faults
+        self._manual_overrides: dict[str, float] = {}
         self._phases: dict[str, float] = {ch: random.uniform(0, 2 * math.pi) for ch in profile}
 
     def set_fault(self, mode: str) -> None:
-        """Toggle fault injection mode: nominal | bearing_fault | thermal_fault | tool_wear"""
-        if mode not in ("nominal", "bearing_fault", "thermal_fault", "tool_wear"):
+        """Toggle fault injection mode."""
+        valid = (
+            "nominal",
+            "bearing_fault",
+            "thermal_fault",
+            "overheating",
+            "electrical_overload",
+            "coolant_loss",
+            "tool_wear",
+            "unbalance",
+            "misalignment",
+        )
+        if mode not in valid:
             raise ValueError(f"Unknown fault mode: {mode}")
         self.fault_mode = mode
         self._fault_progress = 0.0
         log.info("[%s] Fault mode → %s", self.machine_id, mode)
 
+    def set_overrides(self, overrides: dict[str, float]) -> None:
+        """Apply manual sensor overrides (from Advanced/Engineer drawer)."""
+        self._manual_overrides.update(overrides)
+
+    def clear_overrides(self) -> None:
+        self._manual_overrides.clear()
+
     def _channel_value(self, ch: str, t: float) -> float:
+        if ch in self._manual_overrides:
+            return max(0.0, float(self._manual_overrides[ch]))
+
         cfg = self.profile[ch]
         base = cfg["base"]
         noise = cfg["noise"]
         phase = self._phases[ch]
-        # Slow sinusoidal drift + white noise
-        drift = math.sin(2 * math.pi * t / 60.0 + phase) * noise * 0.5
+        # Periodic nominal oscillation (4s period so 20s warmup covers 5 full cycles) + white noise
+        drift = math.sin(2 * math.pi * t / 4.0 + phase) * noise * 0.3
         value = base + drift + random.gauss(0, noise * 0.3)
 
         # ── Fault injection ────────────────────────────────────────────────────
@@ -86,25 +108,44 @@ class MachineSimulator:
                 value += p * base * 2.5          # vib climbs to 3.5× baseline
             elif ch == "spindle_vib_crest":
                 value += p * 6.0                  # crest spikes
-        elif self.fault_mode == "thermal_fault":
-            if ch in ("motor_temp", "cabinet_temp"):
-                value += p * 80.0                 # temp climbs significantly
-            if ch == "motor_current":
-                value += p * 5.0
+        elif self.fault_mode in ("thermal_fault", "overheating"):
+            if ch == "motor_temp":
+                value += p * 45.0
+            elif ch == "cabinet_temp":
+                value += p * 35.0
+            elif ch == "motor_current":
+                value += p * 4.5
+        elif self.fault_mode == "electrical_overload":
+            if ch == "power_draw":
+                value += p * 8.5
+            elif ch == "voltage_ripple":
+                value += p * 1.4
+            elif ch == "motor_current":
+                value += p * 7.5
+        elif self.fault_mode == "coolant_loss":
+            if ch == "coolant_flow":
+                value = max(0.2, value - p * 10.5)
+            elif ch == "coolant_pressure":
+                value = max(0.1, value - p * 2.8)
+            elif ch == "coolant_temp":
+                value += p * 22.0
         elif self.fault_mode == "tool_wear":
             if ch == "cutting_force":
-                value += p * 200.0
+                value += p * 220.0
             elif ch == "tool_vib_rms":
-                value += p * 0.4
+                value += p * 0.55
             elif ch == "tool_temp":
-                value += p * 100.0
+                value += p * 95.0
+        elif self.fault_mode in ("unbalance", "misalignment"):
+            if ch == "motor_vib_rms":
+                value += p * 1.2
 
         return max(0.0, value)  # never below 0
 
     def tick(self, t: float) -> dict[str, float]:
         """Generate one sample at time t, advancing fault progress."""
         if self.fault_mode != "nominal":
-            self._fault_progress = min(1.0, self._fault_progress + 0.001)  # ~16 min to full fault
+            self._fault_progress = min(1.0, self._fault_progress + 0.05)  # ~2 s to full fault at 10 Hz
         return {ch: self._channel_value(ch, t) for ch in self.profile}
 
 
@@ -142,7 +183,20 @@ class SimulatorConnector(BaseConnector):
         if machine_id in self._simulators:
             self._simulators[machine_id].set_fault(mode)
 
+    def set_overrides(self, machine_id: str, overrides: dict[str, float]) -> None:
+        if machine_id in self._simulators:
+            self._simulators[machine_id].set_overrides(overrides)
+
+    def clear_overrides(self, machine_id: str) -> None:
+        if machine_id in self._simulators:
+            self._simulators[machine_id].clear_overrides()
+
     def start(self) -> None:
+        try:
+            from app.core.db import execute
+            execute("UPDATE machines SET baseline_state = 'collecting', baseline_started_at = NULL", commit=True)
+        except Exception:
+            pass
         self._stop_event.clear()
         for mid, sim in self._simulators.items():
             t = threading.Thread(target=self._run_machine, args=(sim,), daemon=True, name=f"sim-{mid}")

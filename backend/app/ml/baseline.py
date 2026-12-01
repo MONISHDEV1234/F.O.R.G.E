@@ -27,6 +27,10 @@ from app.ml.attribution import AttributionResult, compute_attribution
 from app.ml.isolation_forest import PartIsolationForest
 from app.ml.namur import NamurStatus, NAMUR_DEFINITIONS, map_namur, worst_namur
 from app.ml.registry import PartSpec, load_machine_spec
+try:
+    from app.explain.chain import generate_explanation
+except ImportError:
+    generate_explanation = None  # type: ignore[assignment]
 
 log = logging.getLogger("forge.ml.baseline")
 
@@ -53,7 +57,12 @@ class PartRuntime:
     last_dt: float | None = None
     last_alert_ts: float = 0.0
     hust_override: bool = False
+    replay_override_kind: str | None = None  # "real_replay" | "published_synthetic" | None
+    active_fault_mode: str | None = None
     replay_meta: dict | None = None
+    fault_type_hint: dict | None = None
+    explanation_cache_key: str = ""
+    explanation_cache: dict | None = None
 
 
 class MachineBaselineEngine:
@@ -96,7 +105,7 @@ class MachineBaselineEngine:
         with self._lock:
             parts = self._ensure_machine(machine_id, machine_type)
             for part_id, rt in parts.items():
-                if rt.hust_override:
+                if rt.hust_override or rt.replay_override_kind is not None:
                     continue
 
                 part_channels = {s: channels[s] for s in rt.spec.sensors if s in channels}
@@ -126,9 +135,15 @@ class MachineBaselineEngine:
 
                 rt.feature_names = feat_names
 
-                if baseline_state == "collecting":
+                if baseline_state == "collecting" or not rt.detector.fitted:
                     rt.train_windows.append(feat_vec)
                     rt.namur = NAMUR_DEFINITIONS["C"]
+                    if baseline_state != "collecting" and len(rt.train_windows) >= 40:
+                        X_h = np.stack(rt.train_windows, axis=0)
+                        rt.detector.fit(X_h, feature_names=rt.feature_names)
+                        rt.risk_raw = 10.0
+                        rt.risk_ema = 10.0
+                        rt.namur = map_namur(10.0, baseline_state="active")
                 elif rt.detector.fitted:
                     score = rt.detector.score(feat_vec)
                     rt.risk_raw = score.risk_raw
@@ -161,7 +176,7 @@ class MachineBaselineEngine:
             parts = self._ensure_machine(machine_id, machine_type)
             fitted_any = False
             for part_id, rt in parts.items():
-                if rt.hust_override:
+                if rt.hust_override or rt.replay_override_kind is not None:
                     continue
                 if len(rt.train_windows) >= MIN_TRAIN_WINDOWS:
                     X_healthy = np.stack(rt.train_windows, axis=0)
@@ -210,6 +225,7 @@ class MachineBaselineEngine:
         row: np.ndarray,
         feature_names: list[str],
         replay_meta: dict,
+        raw_window: np.ndarray | None = None,
     ) -> None:
         """Score one 19-feature HUST window on a machine's 'spindle' part."""
         with self._lock:
@@ -232,24 +248,120 @@ class MachineBaselineEngine:
                 rt.detector.scaler.mean_,
                 rt.detector.scaler.scale_,
             )
+            # Experimental hint is computed only after the existing detector has raised O/F.
+            # It does not affect risk, detector state, or the NAMUR mapping above.
+            rt.fault_type_hint = None
+            if raw_window is not None and rt.namur.code in ("O", "F"):
+                try:
+                    from app.ml.cnn_hint import predict_hint
+                    rt.fault_type_hint = predict_hint(raw_window)
+                except Exception:
+                    rt.fault_type_hint = None
             if rt.namur.code in ("O", "F") and (ts - rt.last_alert_ts) >= ALERT_COOLDOWN_S:
                 rt.last_alert_ts = ts
                 self._persist_alert(machine_id, "spindle", ts, rt)
 
-    def clear_hust_spindle(self, machine_id: str) -> None:
-        """Release HUST override on 'spindle' so it returns to simulated telemetry."""
+    def fit_part_replay(
+        self,
+        machine_id: str,
+        part_id: str,
+        X_healthy: np.ndarray,
+        feature_names: list[str],
+        kind: str = "real_replay",
+    ) -> None:
+        """Fit a machine's part directly on healthy replay windows (HUST, MaFaulDa, or AI4I)."""
+        with self._lock:
+            parts = self._ensure_machine(machine_id, "cnc_mill")
+            rt = parts.get(part_id)
+            if rt is None:
+                return
+            rt.hust_override = part_id == "spindle" and kind == "real_replay"
+            rt.replay_override_kind = kind
+            rt.feature_names = list(feature_names)
+            rt.train_windows = [row.astype(np.float32) for row in X_healthy]
+            rt.detector = PartIsolationForest()
+            rt.detector.fit(X_healthy, feature_names=feature_names)
+            rt.risk_raw = 10.0
+            rt.risk_ema = 10.0
+            rt.namur = map_namur(10.0, baseline_state="active")
+
+    def score_part_replay_window(
+        self,
+        machine_id: str,
+        part_id: str,
+        ts: float,
+        row: np.ndarray,
+        feature_names: list[str],
+        replay_meta: dict,
+        kind: str = "real_replay",
+        raw_window: np.ndarray | None = None,
+        fault_mode: str | None = None,
+    ) -> None:
+        """Score one replay window on a machine's part."""
+        with self._lock:
+            parts = self._ensure_machine(machine_id, "cnc_mill")
+            rt = parts.get(part_id)
+            if rt is None or not rt.detector.fitted:
+                return
+            rt.hust_override = part_id == "spindle" and kind == "real_replay"
+            rt.replay_override_kind = kind
+            rt.active_fault_mode = fault_mode
+            rt.last_ts = ts
+            rt.last_dt = 0.05
+            rt.replay_meta = replay_meta
+            rt.latest_sensors = {name: float(row[j]) for j, name in enumerate(feature_names)}
+            score = rt.detector.score(row)
+            rt.risk_raw = score.risk_raw
+            rt.risk_ema = round(EMA_ALPHA * score.risk_raw + (1.0 - EMA_ALPHA) * rt.risk_ema, 2)
+            rt.namur = map_namur(rt.risk_ema, baseline_state="active")
+            rt.attribution = compute_attribution(
+                row,
+                feature_names,
+                rt.detector.scaler.mean_,
+                rt.detector.scaler.scale_,
+            )
+            rt.fault_type_hint = None
+            if part_id == "spindle" and raw_window is not None and rt.namur.code in ("O", "F"):
+                try:
+                    from app.ml.cnn_hint import predict_hint
+                    rt.fault_type_hint = predict_hint(raw_window)
+                except Exception:
+                    rt.fault_type_hint = None
+            if rt.namur.code in ("O", "F") and (ts - rt.last_alert_ts) >= ALERT_COOLDOWN_S:
+                rt.last_alert_ts = ts
+                self._persist_alert(machine_id, part_id, ts, rt)
+
+    def clear_part_replay(self, machine_id: str, part_id: str) -> None:
+        """Release replay override on a part so it returns to simulated telemetry."""
         with self._lock:
             parts = self._machines.get(machine_id, {})
-            rt = parts.get("spindle")
+            rt = parts.get(part_id)
             if rt is not None:
                 rt.hust_override = False
+                rt.replay_override_kind = None
+                rt.active_fault_mode = None
                 rt.replay_meta = None
+                rt.feature_names = feature_names_for_sensors(rt.spec.sensors)
+                rt.buffer = TimeRollingBuffer(window_seconds=2.0, min_samples=3)
                 rt.detector = PartIsolationForest()
                 rt.train_windows = []
                 rt.risk_raw = 0.0
                 rt.risk_ema = 0.0
                 rt.namur = NAMUR_DEFINITIONS["C"]
                 rt.attribution = None
+                rt.fault_type_hint = None
+
+    def set_machine_fault_mode(self, machine_id: str, part_faults: dict[str, str | None]) -> None:
+        """Annotate active fault_mode per part for recommendation lookup."""
+        with self._lock:
+            parts = self._machines.get(machine_id, {})
+            for pid, rt in parts.items():
+                if pid in part_faults:
+                    rt.active_fault_mode = part_faults[pid]
+
+    def clear_hust_spindle(self, machine_id: str) -> None:
+        """Release HUST override on 'spindle' so it returns to simulated telemetry."""
+        self.clear_part_replay(machine_id, "spindle")
 
     def get_machine_summary(self, machine_id: str, baseline_state: str) -> dict:
         with self._lock:
@@ -367,7 +479,9 @@ class MachineBaselineEngine:
         )
 
     def _infer_data_source(self, machine_id: str, rt: PartRuntime) -> str:
-        if rt.hust_override or rt.spec.data_source == "hust_bearing":
+        if rt.replay_override_kind == "published_synthetic":
+            return "published synthetic"
+        if rt.hust_override or rt.replay_override_kind == "real_replay" or rt.spec.data_source == "hust_bearing":
             return "replay"
         mid = machine_id.lower()
         if "replay" in mid or "hust" in mid:
@@ -375,6 +489,44 @@ class MachineBaselineEngine:
         if "edge" in mid or "live" in mid or "esp32" in mid:
             return "live node"
         return "simulated"
+
+    def _infer_data_source_label(self, machine_id: str, rt: PartRuntime) -> str:
+        src = self._infer_data_source(machine_id, rt)
+        if src == "replay":
+            return "real replay"
+        return src
+
+    def _explanation_state(self, rt: PartRuntime, baseline_state: str, machine_id: str) -> dict:
+        data_source = self._infer_data_source(machine_id, rt)
+        top = []
+        if rt.attribution:
+            top = [{"group": self._feature_group(c.sensor), "feature": c.sensor,
+                    "z_score": c.z_score, "direction": c.direction}
+                   for c in rt.attribution.contributions]
+        evidence = {
+            "part": {"id": rt.spec.id, "label": rt.spec.label},
+            "namur": {"state": rt.namur.code if rt.detector.fitted else "C",
+                      "label": rt.namur.label if rt.detector.fitted else "Check Function"},
+            "risk_index": f"{rt.risk_ema:.1f}/100",
+            "top_feature_groups": top,
+            "trend": {"status": "not_available", "note": "no computed trend supplied"},
+            "data_source": data_source,
+            "simulated": data_source == "simulated",
+            "fault_type_hint": rt.fault_type_hint,
+        }
+        template = self._template_explanation(rt, baseline_state)
+        key = json.dumps({"evidence": evidence, "template": template}, sort_keys=True, default=str)
+        if key != rt.explanation_cache_key or rt.explanation_cache is None:
+            if generate_explanation is not None:
+                try:
+                    output = generate_explanation(evidence, template_text=template)
+                    rt.explanation_cache = {"text": output.text, "source": output.source}
+                except Exception:
+                    rt.explanation_cache = {"text": template, "source": "template"}
+            else:
+                rt.explanation_cache = {"text": template, "source": "template"}
+            rt.explanation_cache_key = key
+        return dict(rt.explanation_cache)
 
     def _part_to_dict(self, rt: PartRuntime, baseline_state: str, machine_id: str = "") -> dict:
         missing = [s for s in rt.spec.sensors if s not in rt.latest_sensors]
@@ -391,30 +543,83 @@ class MachineBaselineEngine:
                     top_groups.append(grp)
 
         is_part_active = rt.detector.fitted or baseline_state != "collecting"
-        return {
+        explanation = self._explanation_state(rt, baseline_state, machine_id)
+        namur_code = rt.namur.code if is_part_active else "C"
+
+        baseline_bands: list[dict] = []
+        if rt.detector.fitted and rt.detector.scaler is not None:
+            means = rt.detector.scaler.mean_
+            scales = rt.detector.scaler.scale_
+            name_to_idx = {fn: i for i, fn in enumerate(rt.feature_names)}
+            for s_name, s_val in list(rt.latest_sensors.items())[:8]:
+                idx = name_to_idx.get(f"{s_name}__mean")
+                if idx is None:
+                    idx = name_to_idx.get(s_name)
+                if idx is not None and idx < len(means):
+                    m_val = float(means[idx])
+                    sd_val = float(scales[idx]) if float(scales[idx]) > 1e-9 else 1e-9
+                    z_val = (float(s_val) - m_val) / sd_val
+                    baseline_bands.append(
+                        {
+                            "sensor": s_name,
+                            "value": round(float(s_val), 4),
+                            "mean": round(m_val, 4),
+                            "std": round(sd_val, 4),
+                            "z_score": round(z_val, 2),
+                        }
+                    )
+
+        if namur_code == "N":
+            recommendation = "No action needed — operating within learned healthy baseline."
+        elif namur_code == "C":
+            recommendation = "Wait for baseline collection or sensor check to complete."
+        else:
+            recs = rt.spec.recommendations or {}
+            mode_key = rt.active_fault_mode or ""
+            recommendation = recs.get(mode_key) or recs.get("default") or f"Inspect {rt.spec.label.lower()}."
+
+        n_win = len(rt.train_windows)
+        if not rt.detector.fitted:
+            part_cov = {"status": "collecting", "train_windows": n_win, "note": "Collecting healthy baseline windows"}
+        elif n_win < 60:
+            part_cov = {"status": "narrow", "train_windows": n_win, "note": "Narrow operating range"}
+        elif n_win < 250:
+            part_cov = {"status": "partial", "train_windows": n_win, "note": "Partial operating range"}
+        else:
+            part_cov = {"status": "broad", "train_windows": n_win, "note": "Broad operating range"}
+
+        result = {
             "part_id": rt.spec.id,
             "label": rt.spec.label,
             "mesh": rt.spec.mesh,
             "data_source": self._infer_data_source(machine_id, rt),
+            "data_source_label": self._infer_data_source_label(machine_id, rt),
             "raw_data_source": rt.spec.data_source,
             "fault_modes": list(rt.spec.fault_modes),
+            "recommendation": recommendation,
+            "baseline_bands": baseline_bands,
+            "baseline_coverage": part_cov,
             "camera": rt.spec.camera,
             "fitted": rt.detector.fitted,
-            "baseline_windows": len(rt.train_windows),
+            "baseline_windows": n_win,
             "risk_raw": rt.risk_raw,
             "risk_ema": rt.risk_ema,
-            "namur_code": rt.namur.code if is_part_active else "C",
+            "namur_code": namur_code,
             "namur_label": rt.namur.label if is_part_active else "Check Function",
             "namur_color": rt.namur.color if is_part_active else NAMUR_DEFINITIONS["C"].color,
             "sensors": dict(rt.latest_sensors),
             "sensor_health": sensor_health,
             "top_feature_groups": top_groups,
             "attribution": rt.attribution.to_dict() if rt.attribution else None,
-            "explanation": self._template_explanation(rt, baseline_state),
+            "explanation": explanation["text"],
+            "explanation_source": explanation["source"],
             "replay_meta": rt.replay_meta,
             "last_ts": rt.last_ts,
             "last_dt": rt.last_dt,
         }
+        if rt.fault_type_hint is not None:
+            result["fault_type_hint"] = dict(rt.fault_type_hint)
+        return result
 
     def _persist_alert(self, machine_id: str, part_id: str, ts: float, rt: PartRuntime) -> None:
         attr_dict = rt.attribution.to_dict() if rt.attribution else {}
