@@ -29,7 +29,7 @@
 - **Offline operation:** Runs 100% locally (FastAPI + SQLite WAL + scikit-learn + React/Three.js); verified in a network-isolated environment with Wi-Fi off.
 - **What is real vs simulated:**
   - `spindle`: real HUST bearing lab recordings (`51,200 Hz`) in `data/processed/hust_features.npz` (`8.5 MB`) — benchmarked in `docs/benchmark.md`.
-  - `drive_motor`: real MaFaulDa (UFRJ) rotating-machinery recordings (`50,000 Hz`, imbalance & horizontal misalignment) in `data/processed/mafaulda_features.npz` (`0.71 MB`) — unbenchmarked replay.
+  - `drive_motor`: real MaFaulDa (UFRJ) rotating-machinery recordings (`50,000 Hz`, normal, imbalance & horizontal misalignment only; no license stated on source page; raw files not redistributed) in local/gitignored `data/processed/mafaulda_features.npz` (`0.71 MB`). Benchmarked in `docs/benchmark.md` (§5): AUROC `0.9060` `[0.8175, 0.9691]`, Window FAR `4.67%`, `imbalance` recall `74.24%`, **`horizontal_misalignment` recall only `16.75%`** (poor — the 19-feature set was designed for bearings, not shaft misalignment).
   - `tool_holder`: UCI AI4I 2020 (`published synthetic` benchmark, no time axis, replayed with synthetic timestamps) in `data/processed/ai4i_features.npz` (`151 KB`).
   - `ball_screw`, `coolant`, `electrical_cabinet`: `SIMULATED` physics-based telemetry.
   - Offline fallback (`?mode=offline-sim`): deterministic browser-scripted playback with persistent `"SIMULATED PLAYBACK — scripted scenario, not live model output"` banner.

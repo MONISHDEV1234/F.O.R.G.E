@@ -233,6 +233,28 @@ Labels used for evaluation only; training uses X_healthy only (unsupervised).
 
 ---
 
+## 2b. MaFaulDa (Machinery Fault Database, UFRJ)
+
+| Field | Value |
+|---|---|
+| **Full name** | MAFAULDA — Machinery Fault Database |
+| **Source URL** | [https://www02.smt.ufrj.br/~offshore/mfs/page_01.html](https://www02.smt.ufrj.br/~offshore/mfs/page_01.html) |
+| **Authors / Lab** | Signals, Multimedia, and Telecommunications Lab (SMT), COPPE/Poli/UFRJ (contact: Felipe M. L. Ribeiro, `felipe.ribeiro@smt.ufrj.br`) |
+| **License / Terms** | **No license stated on source page.** Publicly hosted academic database; raw files are **not** redistributed. |
+| **Nature** | **Real** lab accelerometer recordings from a SpectraQuest ABVT Machinery Fault Simulator |
+| **Sampling rate & duration** | `50,000 Hz`, `5 s` per CSV sequence (`250,000` samples/channel), 8 columns (`tachometer`, 3× underhang accel, 3× overhang accel, `microphone`) |
+| **Channel used** | Column 2 (`underhang_radial` accelerometer) |
+| **Subset downloaded** | **Only** `normal` (**49** CSVs), `imbalance` (**333** CSVs), and `horizontal-misalignment` (**197** CSVs). Does **not** cover bearing faults (underhang/overhang) or vertical misalignment. |
+| **Processed output** | `data/processed/mafaulda_features.npz` (`743,121` bytes / `0.71 MB`, gitignored; 19 features per 5,000-sample window, 50% overlap, file-level splits) |
+
+### Local Archive Sizes & SHA-256 Checksums (`data/raw/mafaulda/`, `3.6 GB` total, gitignored)
+- `normal.zip`: `325,307,137` bytes · **49** CSVs · SHA-256 `e275cb48c23046a89b5971e8b802e7ff06f26e8a70d46973a231cc5fc56c2fce`
+- `imbalance.zip`: `2,212,894,986` bytes · **333** CSVs · SHA-256 `0e4217a49377615f020a599945b63c1e45c1611c32a3d47bcfadd7e45d808438`
+- `horizontal-misalignment.zip`: `1,306,244,927` bytes · **197** CSVs · SHA-256 `2ef4655fe17b3a8d41208a834d3c6a9084862ed155ec59a1c8f3785329bc970e`
+- `data/processed/mafaulda_features.npz`: `743,121` bytes · SHA-256 `a791a180037bf246ff36701263b3a566ad200412dbd10df7225fe0791c65aa34`
+
+---
+
 ## 3. Git hygiene
 
 ```

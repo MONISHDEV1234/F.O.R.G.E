@@ -336,7 +336,7 @@ export function MachineTwinPage() {
           </div>
           <ul className="grid grid-cols-1 gap-1 md:grid-cols-2">
             <li>
-              <strong>Data sources:</strong> Spindle uses real <strong>HUST</strong> (51.2 kHz); Drive Motor uses real <strong>MaFaulDa</strong> (50 kHz); Tool &amp; Holder uses <strong>UCI AI4I 2020</strong> (published synthetic); others are <strong>SIMULATED</strong>.
+              <strong>Data sources:</strong> Spindle uses real <strong>HUST</strong> (51.2 kHz); Drive Motor uses <strong>MaFaulDa</strong> (UFRJ, 50 kHz; normal, imbalance &amp; horizontal misalignment only — no license stated on source page, does not cover bearing faults or vertical misalignment); Tool &amp; Holder uses <strong>UCI AI4I 2020</strong> (published synthetic); others are <strong>SIMULATED</strong>.
             </li>
             <li>
               <strong>Zero-label training:</strong> Unsupervised per-part <code>IsolationForest</code> trained on healthy windows only. Risk Index (0–100) is a severity index, <strong>not a probability</strong>.

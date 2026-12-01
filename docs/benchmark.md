@@ -195,3 +195,28 @@ Using documented HUST bearing geometry (`docs/data.md`, `1,500 RPM` = `25.0 Hz` 
 - `ball` (`B604`): attributed `147/148` to `env_band_2 (300–800 Hz)` (harmonics) — **does not** hit `env_band_0 (5–100 Hz)` where fundamental `BSF = 57.78 Hz` lies.
 - `outer` (`O604`): attributed `159/199` to `fft_band_4 (10,000–25,600 Hz)` and `40/199` to `env_band_2 (300–800 Hz)` — **does not** hit `env_band_0` (`BPFO = 89.21 Hz`).
 - **Load sensitivity of `fft_band_4`:** In held-out normal `N604.mat` (`400 W`), `133/199` windows were also attributed to `fft_band_4_10000-25600Hz`, confirming that `fft_band_4` responds to normal load increases as well as outer-race faults.
+
+
+---
+
+## 5. MaFaulDa Rotating-Machinery Benchmark (Rotation-Speed File Split)
+
+**Reproduce command (run from repo root with `backend/venv` activated, requires local `data/processed/mafaulda_features.npz`):**
+```bash
+python -m data_tools.benchmark_mafaulda
+```
+
+- **Protocol:** File-level split sorted by rotation speed (Hz in filename):
+  - `train` (`normal` only): `17` files (`1,683` windows)
+  - `val`: `16` normal + `12` fault files (`6` `imbalance` + `6` `horizontal_misalignment`) → selected `q = p99` (`thresh = 0.09831`), `k = 5, n = 8`
+  - `test` (held-out speeds): `16` normal files (`1,584` windows, `80.0 s`) + `24` fault files (`2,376` windows, `12` `imbalance` + `12` `horizontal_misalignment`); **fault prevalence = `60.0%`**
+- **Feature caveat:** Uses the **same 19-feature set designed for rolling-element bearings** (HUST) at `50,000 Hz` (`5,000`-sample windows, `50%` overlap, channel 2 `underhang_radial`).
+
+### Results (`test` set, 1,000-iteration file-level bootstrap 95% CIs)
+- **AUROC:** `0.9060` (`95%` CI: `[0.8175, 0.9691]`)
+- **Window FAR (held-out normal):** `4.67%` (`95%` CI: `[0.00%, 12.75%]`)
+- **Normal false-alarm episodes (`k=5, n=8`):** `7` episodes in `80.0 s`
+- **Overall Fault Recall (window):** `45.50%` (`95%` CI: `[26.97%, 65.41%]`) · **`11/24` fault files detected**
+- **Per-class recall:**
+  - `imbalance` (`12` files, `1,188` windows): **`74.24%`** (`95%` CI: `[49.24%, 93.18%]`)
+  - `horizontal_misalignment` (`12` files, `1,188` windows): **`16.75%`** (`95%` CI: `[0.00%, 33.59%]`) — **poor** because the bearing-oriented 19-feature set (high-frequency FFT bands + Hilbert envelope) does not target low-frequency `1×`/`2×` RPM shaft-misalignment harmonics.

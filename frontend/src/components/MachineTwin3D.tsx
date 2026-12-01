@@ -4,6 +4,7 @@ import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedB
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import type { DataSourceKind, PartHealth } from '../types/forge'
+import { useForgeStore } from '../store/useForgeStore'
 
 const DEFAULT_CAM_POS = new THREE.Vector3(2.1, 1.55, 2.35)
 const DEFAULT_CAM_LOOK = new THREE.Vector3(0, 0.45, 0)
@@ -902,6 +903,8 @@ export function MachineTwin3D({
   const [interiorOpen, setInteriorOpen] = useState(false)
   const [hoveredPart, setHoveredPart] = useState<PartHealth | null>(null)
   const [resetTick, setResetTick] = useState(0)
+  const lowGraphics = useForgeStore((s) => s.lowGraphics)
+  const setLowGraphics = useForgeStore((s) => s.setLowGraphics)
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const flyingRef = useRef(false)
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -924,7 +927,8 @@ export function MachineTwin3D({
       <div className="pointer-events-none absolute bottom-0 left-0 z-10 h-3.5 w-3.5 border-b-2 border-l-2 border-sky-400/70" />
       <div className="pointer-events-none absolute bottom-0 right-0 z-10 h-3.5 w-3.5 border-b-2 border-r-2 border-sky-400/70" />
       <Canvas
-        shadows
+        shadows={!lowGraphics}
+        dpr={lowGraphics ? 1 : [1, 2]}
         camera={{ position: [2.1, 1.55, 2.35], fov: 42 }}
         onPointerMissed={() => {
           setInteriorOpen(false)
@@ -970,7 +974,7 @@ export function MachineTwin3D({
         <pointLight position={[0, 0.82, 0.28]} intensity={0.85} distance={2.2} color="#e0f2fe" />
 
         <HousingEnclosure transparent={isTransparent} />
-        <MachiningEffects parts={parts} />
+        {!lowGraphics && <MachiningEffects parts={parts} />}
 
         {byId.spindle && (
           <SpindleAssembly
@@ -1051,7 +1055,7 @@ export function MachineTwin3D({
           sectionColor="#0284c7"
           fadeDistance={9}
         />
-        <ContactShadows position={[0, -0.108, 0]} opacity={0.5} scale={5} blur={2} />
+        {!lowGraphics && <ContactShadows position={[0, -0.108, 0]} opacity={0.5} scale={5} blur={2} />}
         <OrbitControls
           ref={controlsRef}
           makeDefault
@@ -1139,6 +1143,18 @@ export function MachineTwin3D({
       </div>
 
       <div className="absolute top-3 right-3 flex items-center gap-1.5">
+        <button
+          type="button"
+          data-testid="low-graphics-toggle"
+          onClick={() => setLowGraphics(!lowGraphics)}
+          className={`rounded border px-2 py-1 text-[11px] font-medium transition ${
+            lowGraphics
+              ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+              : 'border-slate-700 bg-slate-900/90 text-slate-300 hover:border-sky-400'
+          }`}
+        >
+          Low graphics: {lowGraphics ? 'ON' : 'OFF'}
+        </button>
         {onToggleAutoFocus && (
           <button
             type="button"

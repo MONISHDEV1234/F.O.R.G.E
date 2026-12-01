@@ -5,10 +5,12 @@ interface ForgeState {
   selectedPartId: string | null
   autoFocus: boolean
   offlineSimMode: boolean
+  lowGraphics: boolean
   setSelectedMachineId: (id: string) => void
   setSelectedPartId: (id: string | null) => void
   setAutoFocus: (enabled: boolean) => void
   setOfflineSimMode: (enabled: boolean) => void
+  setLowGraphics: (enabled: boolean) => void
 }
 
 const initialOffline =
@@ -20,8 +22,10 @@ export const useForgeStore = create<ForgeState>((set) => ({
   selectedPartId: null,
   autoFocus: true,
   offlineSimMode: initialOffline,
+  lowGraphics: false,
   setSelectedMachineId: (id) => set({ selectedMachineId: id }),
   setSelectedPartId: (id) => set({ selectedPartId: id }),
   setAutoFocus: (enabled) => set({ autoFocus: enabled }),
   setOfflineSimMode: (enabled) => set({ offlineSimMode: enabled }),
+  setLowGraphics: (enabled) => set({ lowGraphics: enabled }),
 }))
