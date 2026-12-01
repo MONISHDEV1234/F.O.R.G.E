@@ -245,27 +245,35 @@ python -m data_tools.benchmark_mafaulda
 
 </details>
 
-### 5.3 Current Valid Results (`seed=42`, `49n + 24i + 24h`) & Operating-Point Usability
+### 5.3 Current Valid Results (`seed=42`, `49n + 24i + 24h`) — Validation-Only Selection
 
-Any operating point with `> 3` false-alarm episodes in `80.0 s–85.0 s` of held-out normal data is flagged **`UNUSABLE`** and must not be presented as a valid operating result.
+**Validation-only false-alarm constraint:** Select `(q, k, n)` on the validation split only, requiring `val_normal_episodes <= floor(val_normal_seconds / 60.0)` (`<= 1` false episode per validation normal minute; with `16` normal val files = `80.0 s`, at most `1` val episode). Among validation candidates meeting this constraint, pick the one maximizing validation fault files detected and window recall. Test false alarms are never used to select an operating point.
 
-| Protocol & Feature Set | Prevalence | Val-Selected `(q, k, n)` | Usability | AUROC `[95% CI]` | Window FAR `[95% CI]` | Normal Episodes | Fault Recall `[95% CI]` | `imbalance` Recall | `horizontal_misalignment` Recall |
+| Protocol & Feature Set | Prevalence | Val-Selected `(q, k, n)` | Val Normal Eps | Test AUROC `[95% CI]` | Test FAR `[95% CI]` | Test Normal Eps | Test Fault Recall `[95% CI]` | `imbalance` Recall | `horizontal_misalignment` Recall |
 |---|---|---|---|---|---|---|---|---|---|
-| **P1 Disjoint (`base_19`)** | `65.3%` | `p99, k=3, n=5` | **UNUSABLE** (`8` eps) | `0.4302` `[0.3110, 0.5553]` | `4.28%` `[2.02%, 6.65%]` | `8` in `85.0 s` | `19.13%` `[11.17%, 28.38%]` (`14/32`) | `21.53%` `[12.75%, 31.50%]` | `16.73%` `[2.27%, 31.94%]` |
-| **P1 Disjoint (`sync_30`)** | `65.3%` | `p99, k=5, n=8` | **USABLE** (`1` ep) | `0.3336` `[0.2262, 0.4546]` | `1.72%` `[0.42%, 3.57%]` | `1` in `85.0 s` | `6.16%` `[2.65%, 10.39%]` (`2/32`) | `11.17%` `[4.67%, 18.44%]` | `1.14%` `[0.13%, 2.34%]` |
-| **P2 Interleaved (`base_19`)** | `66.7%` | `p90, k=1, n=1` | **UNUSABLE** (`82` eps) | `0.8702` `[0.7612, 0.9521]` | `18.75%` `[6.94%, 32.70%]` | `82` in `80.0 s` | `73.17%` `[59.59%, 85.48%]` (`31/32`) | `79.17%` `[60.42%, 95.14%]` | `67.17%` `[49.24%, 84.60%]` |
-| **P2 Interleaved (`sync_30`)** | `66.7%` | `p90, k=5, n=8` | **UNUSABLE** (`12` eps) | `0.8861` `[0.7880, 0.9643]` | `18.18%` `[5.62%, 31.88%]` | `12` in `80.0 s` | `76.58%` `[64.04%, 89.11%]` (`27/32`) | `89.84%` `[75.25%, 98.94%]` | `63.32%` `[40.90%, 82.58%]` |
+| **P1 Disjoint (`base_19`)** | `65.3%` | `p97.5, k=5, n=8` | `0` in `80.0 s` | `0.4302` `[0.3110, 0.5553]` | `14.56%` `[8.62%, 20.44%]` | `13` in `85.0 s` | `27.62%` `[17.54%, 38.14%]` (`15/32`) | `35.80%` `[24.87%, 47.54%]` | `19.44%` `[3.16%, 37.12%]` |
+| **P1 Disjoint (`sync_30`)** | `65.3%` | `p99, k=5, n=8` | `1` in `80.0 s` | `0.3336` `[0.2262, 0.4546]` | `1.72%` `[0.42%, 3.57%]` | `1` in `85.0 s` | `6.16%` `[2.65%, 10.39%]` (`2/32`) | `11.17%` `[4.67%, 18.44%]` | `1.14%` `[0.13%, 2.34%]` |
+| **P2 Interleaved (`base_19`)** | `66.7%` | `p99, k=5, n=8` | `0` in `80.0 s` | `0.8702` `[0.7612, 0.9521]` | `4.67%` `[0.00%, 12.76%]` | `7` in `80.0 s` | `30.62%` `[15.94%, 46.54%]` (`11/32`) | `53.91%` `[31.12%, 76.71%]` | `7.32%` `[0.13%, 18.38%]` |
+| **P2 Interleaved (`sync_30`)** | `66.7%` | `p97.5, k=5, n=8` | `1` in `80.0 s` | `0.8861` `[0.7880, 0.9643]` | `7.51%` `[0.50%, 18.18%]` | `3` in `80.0 s` | `48.96%` `[32.80%, 63.89%]` (`20/32`) | `71.34%` `[50.31%, 89.39%]` | `26.58%` `[11.93%, 44.51%]` |
 
-#### All Swept Operating Points (Held-Out Test Normal Episodes)
+#### Speed-Confound Check (Held-Out Normal Files)
+- **P1 Disjoint (`17` normal files, `44.65–61.44 Hz`, median `53.9 Hz`):**
+  - `base_19`: `Pearson r = -0.817 (p = 6.19e-05)`, `Spearman rho = -0.828 (p = 3.99e-05)`, `AUROC(score vs speed > 53.9 Hz) = 0.2038`.
+  - `sync_30`: `Pearson r = -0.525 (p = 0.0304)`, `Spearman rho = -0.488 (p = 0.047)`, `AUROC(score vs speed > 53.9 Hz) = 0.3236`.
+- **P2 Interleaved (`16` normal files, `14.34–60.42 Hz`, median `36.9 Hz`):**
+  - `base_19`: `Pearson r = +0.405 (p = 0.12)`, `Spearman rho = +0.476 (p = 0.0621)`, `AUROC(score vs speed > 36.9 Hz) = 0.8134`.
+  - `sync_30`: `Pearson r = +0.335 (p = 0.205)`, `Spearman rho = +0.288 (p = 0.279)`, `AUROC(score vs speed > 36.9 Hz) = 0.7175`.
+- **Plain finding:** The detector's anomaly score **tracks shaft speed** in both protocols (`AUROC 0.8134` / `0.7175` separating above-median vs below-median normal speeds in P2; strong negative correlation `r = -0.817` / `-0.525` across `44.65–61.44 Hz` in P1). *Hypothesis (unverified):* in P1, training only on `12.3–27.4 Hz` causes `IsolationForest` tree boundaries to extrapolate poorly across speed, while in P2 higher-speed normal vibration naturally sits farther from the multi-speed core.
+
+#### Exploratory / Test-Informed Sweep (Not for Operating-Point Selection)
 
 | Protocol & Features | `p90 (k=3,5)` | `p90 (k=5,8)` | `p95 (k=3,5)` | `p95 (k=5,8)` | `p97.5 (k=3,5)` | `p97.5 (k=5,8)` | `p99 (k=3,5)` | `p99 (k=5,8)` |
 |---|---|---|---|---|---|---|---|---|
-| **P1 `base_19` (`85.0 s`)** | `83` **UNUSABLE** | `61` **UNUSABLE** | `83` **UNUSABLE** | `40` **UNUSABLE** | `32` **UNUSABLE** | `13` **UNUSABLE** | `8` **UNUSABLE** | `0` **USABLE** (`19.13%` rec, `9/32`) |
-| **P1 `sync_30` (`85.0 s`)** | `82` **UNUSABLE** | `49` **UNUSABLE** | `52` **UNUSABLE** | `29` **UNUSABLE** | `11` **UNUSABLE** | `5` **UNUSABLE** | `3` **USABLE** (`6.16%`, `7/32`) | `1` **USABLE** (`6.16%`, `2/32`) |
-| **P2 `base_19` (`80.0 s`)** | `33` **UNUSABLE** | `16` **UNUSABLE** | `10` **UNUSABLE** | `4` **UNUSABLE** | `6` **UNUSABLE** | `3` **USABLE** (`38.04%`, `15/32`) | `11` **UNUSABLE** | `7` **UNUSABLE** |
-| **P2 `sync_30` (`80.0 s`)** | `24` **UNUSABLE** | `12` **UNUSABLE** | `15` **UNUSABLE** | `8` **UNUSABLE** | `9` **UNUSABLE** | `3` **USABLE** (`48.96%`, `20/32`) | `9` **UNUSABLE** | `6` **UNUSABLE** |
+| **P1 `base_19` (`85.0 s`)** | `83` eps (`49.97%`) | `61` eps (`49.97%`) | `83` eps (`33.93%`) | `40` eps (`33.93%`) | `32` eps (`27.62%`) | `13` eps (`27.62%`) | `8` eps (`19.13%`) | `0` eps (`19.13%`) |
+| **P1 `sync_30` (`85.0 s`)** | `82` eps (`27.53%`) | `49` eps (`27.53%`) | `52` eps (`18.88%`) | `29` eps (`18.88%`) | `11` eps (`11.81%`) | `5` eps (`11.81%`) | `3` eps (`6.16%`) | `1` eps (`6.16%`) |
+| **P2 `base_19` (`80.0 s`)** | `33` eps (`73.17%`) | `16` eps (`73.17%`) | `10` eps (`56.63%`) | `4` eps (`56.63%`) | `6` eps (`38.04%`) | `3` eps (`38.04%`) | `11` eps (`30.62%`) | `7` eps (`30.62%`) |
+| **P2 `sync_30` (`80.0 s`)** | `24` eps (`76.58%`) | `12` eps (`76.58%`) | `15` eps (`62.22%`) | `8` eps (`62.22%`) | `9` eps (`48.96%`) | `3` eps (`48.96%`) | `9` eps (`39.55%`) | `6` eps (`39.55%`) |
 
 > **Honest conclusions:**
-> 1. **Speed extrapolation fails (Protocol 1):** Both `base_19` (`AUROC 0.4302`) and `sync_30` (`AUROC 0.3336`) perform below chance when trained on low speeds and tested on unseen higher speeds.
-> 2. **Almost all operating points are unusable or weak:** On Protocol 2, the validation-selected `p90` points produce `82` (`base_19`) and `12` (`sync_30`) false episodes in `80.0 s` (**UNUSABLE**). At the only `<= 3`-episode operating point (`p97.5, k=5, n=8`, `3` episodes in `80.0 s`), window fault recall is only `38.04%` (`base_19`) and `48.96%` (`sync_30`), with overlapping AUROC CIs (`[0.7612, 0.9521]` vs `[0.7880, 0.9643]`).
-> 3. **Current features do not reliably detect MaFaulDa faults:** Neither `base_19` nor `sync_30` reliably detects `imbalance` or `horizontal_misalignment` at a usable false-alarm rate.
+> 1. **Speed extrapolation fails (Protocol 1):** Both `base_19` (`AUROC 0.4302`) and `sync_30` (`AUROC 0.3336`) perform below chance when trained on low speeds and tested on unseen higher speeds, and `base_19` still produces `13` false episodes in `85.0 s` (`14.56%` FAR) under its validation-selected threshold.
+> 2. **No proven improvement from `sync_30` (Protocol 2):** AUROC CIs overlap (`[0.7612, 0.9521]` vs `[0.7880, 0.9643]`). Under validation-only selection, `base_19` gets `30.62%` recall (`7` episodes in `80.0 s`, `7.32%` on `horizontal_misalignment`) and `sync_30` gets `48.96%` recall (`3` episodes in `80.0 s`, `26.58%` on `horizontal_misalignment`) — neither reliably detects `imbalance` or `horizontal_misalignment`.

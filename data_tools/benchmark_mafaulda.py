@@ -24,6 +24,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import pearsonr, spearmanr
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
@@ -210,35 +211,74 @@ def run_one(proto_name: str, split_fn, use_sync: bool) -> dict:
     test_scored = [{**r, "scores": -clf.decision_function(scaler.transform(r["X"]))} for r in test]
 
     val_norm = np.concatenate([r["scores"] for r in val_scored if r["label"] == "normal"])
+    val_norm_secs = sum(r["duration_s"] for r in val_scored if r["label"] == "normal")
+    max_val_eps = int(val_norm_secs // 60.0)  # <= 1 false episode per validation normal minute
+
     candidates = []
     for q in [90.0, 95.0, 97.5, 99.0]:
         thresh = float(np.percentile(val_norm, q))
         for k, n in [(1, 1), (2, 3), (3, 5), (5, 8)]:
             m = evaluate_scored(val_scored, thresh, k, n)
             candidates.append({"q": q, "threshold": thresh, "k": k, "n": n, **m})
-    feasible = [c for c in candidates if c["fault_files_detected"] == c["fault_files_total"]]
-    pool = feasible if feasible else candidates
-    best = min(pool, key=lambda c: (c["normal_episodes"], c["far_window"], -c["fault_recall_window"]))
 
-    res = evaluate_scored(test_scored, best["threshold"], best["k"], best["n"])
-    cis = bootstrap_file_cis(test_scored, best["threshold"])
-    prevalence = res["n_fault_windows"] / (res["n_fault_windows"] + res["n_normal_windows"])
+    feasible = [c for c in candidates if c["normal_episodes"] <= max_val_eps]
     feat_label = "sync_30" if use_sync else "base_19"
-    usable_tag = "USABLE" if res["normal_episodes"] <= 3 else f"UNUSABLE ({res['normal_episodes']} false episodes in {res['normal_seconds']:.1f}s)"
     print(f"\n=== {proto_name} | {feat_label} ===")
-    print(f"Train normal: {len(train)}f ({len(X_tr)}w) | Val: {sum(r['label']=='normal' for r in val)}n+{sum(r['label']!='normal' for r in val)}f | Cal: p{best['q']:g} ({best['threshold']:.5f}), k={best['k']}, n={best['n']} [{usable_tag}]")
-    print(f"Test: {res['n_normal_files']}n ({res['normal_seconds']:.1f}s) + {res['fault_files_total']}f ({res['n_fault_windows']}w), prev={prevalence*100:.1f}%")
-    print(f"AUROC={res['auroc']:.4f} [{cis['auroc'][0]:.4f}, {cis['auroc'][1]:.4f}] | FAR={res['far_window']*100:.2f}% [{cis['far_window'][0]*100:.2f}%, {cis['far_window'][1]*100:.2f}%] | eps={res['normal_episodes']} in {res['normal_seconds']:.1f}s")
-    print(f"FaultRecall={res['fault_recall_window']*100:.2f}% [{cis['fault_recall'][0]*100:.2f}%, {cis['fault_recall'][1]*100:.2f}%] | files={res['fault_files_detected']}/{res['fault_files_total']}")
-    for c, (rec_w, nw, nf) in res["per_class"].items():
-        print(f"  {c}: {nf}f ({nw}w) recall={rec_w*100:.2f}% [{cis[c][0]*100:.2f}%, {cis[c][1]*100:.2f}%]")
-    print("  Operating points (test normal episodes):")
+    print(
+        f"Train normal: {len(train)}f ({len(X_tr)}w) | "
+        f"Val: {sum(r['label']=='normal' for r in val)}n ({val_norm_secs:.1f}s, constraint <= {max_val_eps} ep/min) + {sum(r['label']!='normal' for r in val)}f"
+    )
+
+    # Speed-confound check on held-out normal files
+    test_norm = [r for r in test_scored if r["label"] == "normal"]
+    norm_speeds = np.array([r["speed_hz"] for r in test_norm], dtype=float)
+    norm_mean_scores = np.array([float(np.mean(r["scores"])) for r in test_norm], dtype=float)
+    r_val, r_p = pearsonr(norm_speeds, norm_mean_scores)
+    rho_val, rho_p = spearmanr(norm_speeds, norm_mean_scores)
+    med_spd = float(np.median(norm_speeds))
+    y_spd = np.concatenate([np.full(len(r["scores"]), int(r["speed_hz"] > med_spd)) for r in test_norm])
+    s_spd = np.concatenate([r["scores"] for r in test_norm])
+    spd_auroc = float(roc_auc_score(y_spd, s_spd)) if len(np.unique(y_spd)) > 1 else float("nan")
+    print(
+        f"Speed-confound (held-out normal {len(test_norm)}f): "
+        f"Pearson r={r_val:+.3f} (p={r_p:.3g}), Spearman rho={rho_val:+.3f} (p={rho_p:.3g}), "
+        f"AUROC(score vs speed>{med_spd:.1f}Hz)={spd_auroc:.4f}"
+    )
+
+    if not feasible:
+        print(f"Val selection: NO DEPLOYABLE OPERATING POINT (min val normal episodes = {min(c['normal_episodes'] for c in candidates)} > {max_val_eps} in {val_norm_secs:.1f}s)")
+        # Threshold-free AUROC on test
+        y_t = np.concatenate([np.zeros(len(r["scores"])) if r["label"] == "normal" else np.ones(len(r["scores"])) for r in test_scored])
+        y_s = np.concatenate([r["scores"] for r in test_scored])
+        n_n_w = int(np.sum(y_t == 0))
+        n_f_w = int(np.sum(y_t == 1))
+        prev = n_f_w / (n_n_w + n_f_w)
+        cis = bootstrap_file_cis(test_scored, float(np.percentile(val_norm, 99.0)))
+        print(f"Test (threshold-free): {len(test_norm)}n ({sum(r['duration_s'] for r in test_norm):.1f}s) + {len(test)-len(test_norm)}f ({n_f_w}w), prev={prev*100:.1f}%")
+        print(f"AUROC={roc_auc_score(y_t, y_s):.4f} [{cis['auroc'][0]:.4f}, {cis['auroc'][1]:.4f}]")
+        best = None
+        res = None
+    else:
+        best = max(feasible, key=lambda c: (c["fault_files_detected"], c["fault_recall_window"], -c["normal_episodes"], -c["far_window"]))
+        res = evaluate_scored(test_scored, best["threshold"], best["k"], best["n"])
+        cis = bootstrap_file_cis(test_scored, best["threshold"])
+        prevalence = res["n_fault_windows"] / (res["n_fault_windows"] + res["n_normal_windows"])
+        print(
+            f"Val selection: p{best['q']:g} ({best['threshold']:.5f}), k={best['k']}, n={best['n']} "
+            f"(val eps={best['normal_episodes']} in {val_norm_secs:.1f}s, val FAR={best['far_window']*100:.2f}%, val recall={best['fault_recall_window']*100:.2f}%)"
+        )
+        print(f"Test: {res['n_normal_files']}n ({res['normal_seconds']:.1f}s) + {res['fault_files_total']}f ({res['n_fault_windows']}w), prev={prevalence*100:.1f}%")
+        print(f"AUROC={res['auroc']:.4f} [{cis['auroc'][0]:.4f}, {cis['auroc'][1]:.4f}] | FAR={res['far_window']*100:.2f}% [{cis['far_window'][0]*100:.2f}%, {cis['far_window'][1]*100:.2f}%] | eps={res['normal_episodes']} in {res['normal_seconds']:.1f}s")
+        print(f"FaultRecall={res['fault_recall_window']*100:.2f}% [{cis['fault_recall'][0]*100:.2f}%, {cis['fault_recall'][1]*100:.2f}%] | files={res['fault_files_detected']}/{res['fault_files_total']}")
+        for c, (rec_w, nw, nf) in res["per_class"].items():
+            print(f"  {c}: {nf}f ({nw}w) recall={rec_w*100:.2f}% [{cis[c][0]*100:.2f}%, {cis[c][1]*100:.2f}%]")
+
+    print("  Exploratory / test-informed sweep (not for operating-point selection):")
     for q_op in [90.0, 95.0, 97.5, 99.0]:
         th_op = float(np.percentile(val_norm, q_op))
         for k_op, n_op in [(3, 5), (5, 8)]:
             m_op = evaluate_scored(test_scored, th_op, k_op, n_op)
-            tag = "USABLE" if m_op["normal_episodes"] <= 3 else "UNUSABLE"
-            print(f"    p{q_op:g} k={k_op},n={n_op}: eps={m_op['normal_episodes']} in {m_op['normal_seconds']:.1f}s [{tag}] | FAR={m_op['far_window']*100:.2f}% | Recall={m_op['fault_recall_window']*100:.2f}% ({m_op['fault_files_detected']}/{m_op['fault_files_total']})")
+            print(f"    p{q_op:g} k={k_op},n={n_op}: eps={m_op['normal_episodes']} in {m_op['normal_seconds']:.1f}s | FAR={m_op['far_window']*100:.2f}% | Recall={m_op['fault_recall_window']*100:.2f}% ({m_op['fault_files_detected']}/{m_op['fault_files_total']})")
     return {"res": res, "cis": cis, "best": best}
 
 
