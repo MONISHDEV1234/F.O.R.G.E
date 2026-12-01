@@ -4,7 +4,7 @@ Run: python -m data_tools.train_cnn --raw-dir data/raw/hust --out-dir artifacts/
 All splits are made from source files before windows are loaded.
 """
 from __future__ import annotations
-import argparse, json, random
+import argparse, json, random, platform, subprocess
 from pathlib import Path
 import numpy as np
 import torch
@@ -80,8 +80,28 @@ def pack(rows, protocol, rotation):
     return {**rows,'protocol':np.full(len(rows['y']),protocol),'rotation':np.full(len(rows['y']),rotation)}
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('--raw-dir',type=Path,default=Path('data/raw/hust')); p.add_argument('--out-dir',type=Path,default=Path('artifacts/cnn')); p.add_argument('--config',type=Path,default=Path('data_tools/cnn_config.json')); a=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument('--raw-dir',type=Path,default=Path('data/raw/hust')); p.add_argument('--out-dir',type=Path,default=Path('artifacts/cnn')); p.add_argument('--config',type=Path,default=Path('data_tools/cnn_config.json')); p.add_argument('--smoke',action='store_true'); a=p.parse_args()
     cfg=json.loads(a.config.read_text()); all_files=sorted(a.raw_dir.glob('*.mat'))
+    if a.smoke:
+        # Fully synthetic, tiny end-to-end pipeline fixture; never report as HUST evidence.
+        cfg={**cfg,'epochs':2,'batch_size':16}
+        rng=np.random.default_rng(int(cfg['seed'])); toy=[]
+        for li,load in enumerate(cfg['loads']):
+            rows=[]
+            for ci,label in enumerate(LABELS):
+                x=rng.normal(0,.2,(2,int(cfg['window_samples']))).astype(np.float32)
+                x[:,(ci*31)%x.shape[1]] += ci+1
+                f=np.stack([np.full(19,ci,dtype=np.float32)+rng.normal(0,.01,19) for _ in range(2)])
+                rows.append({'x':normalize_windows(x)[:,None,:],'f':f,'y':ci,'file':f'SMOKE-{load}-{label}.mat','bearing':'6','load':load,'indices':np.arange(2)})
+            toy.append(rows)
+        train,val,test=toy
+        out_model=a.out_dir/'fault_type.onnx'; a.out_dir.mkdir(parents=True,exist_ok=True)
+        result=fit_fold(train,val,test,cfg,int(cfg['seed']),out_model)
+        packed=pack(result,'cross_load_smoke',1)
+        np.savez_compressed(a.out_dir/'heldout_predictions.npz',**packed)
+        (a.out_dir/'metadata.json').write_text(json.dumps({'class_names':list(LABELS),'normalization':'per-window mean/std; clip [-12,12]','sample_rate_hz':cfg['sample_rate_hz'],'window_samples':cfg['window_samples'],'version':'experimental-hust-cnn-smoke','training_config':cfg,'validation_uncertain_below':result['threshold'],'simulated':True},indent=2)+'\n')
+        (a.out_dir/'training_summary.json').write_text(json.dumps({'evidence':'SIMULATED smoke fixture','parameters':result['parameters'],'model_bytes':out_model.stat().st_size,'seed':cfg['seed'],'python':platform.python_version(),'torch':torch.__version__},indent=2)+'\n')
+        print(a.out_dir/'training_summary.json'); return
     if len(all_files)!=99: raise ValueError(f'Expected 99 raw HUST .mat files; found {len(all_files)}')
     selected=[p for p in all_files if identify_file(p)[1] in cfg['bearings']]
     for b in cfg['bearings']:
@@ -116,7 +136,9 @@ def main():
           'sample_rate_hz':cfg['sample_rate_hz'],'window_samples':cfg['window_samples'],'version':'experimental-hust-cnn-1',
           'training_config':cfg,'validation_uncertain_below':representative[0]['threshold'],**representative[1]}
     (a.out_dir/'metadata.json').write_text(json.dumps(meta,indent=2)+'\n')
+    try: commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+    except Exception: commit='unknown'
     (a.out_dir/'training_summary.json').write_text(json.dumps({'protocols':fold_meta,'parameters':representative[0]['parameters'],
-        'model_bytes':(a.out_dir/'fault_type.onnx').stat().st_size,'seed':cfg['seed']},indent=2)+'\n')
+        'model_bytes':(a.out_dir/'fault_type.onnx').stat().st_size,'seed':cfg['seed'],'git_commit':commit,'python':platform.python_version(),'torch':torch.__version__},indent=2)+'\n')
     print(a.out_dir/'training_summary.json')
 if __name__=='__main__': main()
