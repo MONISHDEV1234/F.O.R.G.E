@@ -31,6 +31,15 @@ BRANCH="$(git branch --show-current 2>/dev/null || echo unknown)"
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 pass "Git branch=$BRANCH commit=$COMMIT"
 
+if git rev-parse --verify auto-twin >/dev/null 2>&1; then
+  DEMO_DIFF_FILES="$(git diff --name-only auto-twin..HEAD -- frontend/src backend/app 2>/dev/null || true)"
+  if [ -z "$DEMO_DIFF_FILES" ]; then
+    pass "Live demo path (frontend/src, backend/app): identical to auto-twin"
+  else
+    pass "Live demo path diff vs auto-twin (frontend/src, backend/app): $(echo "$DEMO_DIFF_FILES" | tr '\n' ' ')"
+  fi
+fi
+
 if [ -z "$(git status --porcelain 2>/dev/null)" ]; then
   pass "Working tree is clean"
 else
