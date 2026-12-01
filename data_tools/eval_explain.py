@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import time
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,7 +65,22 @@ def unsupported_claim_audit(evidence, raw):
 
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("--cases", type=Path, default=Path("artifacts/explain/eval_cases.jsonl")); p.add_argument("--base-model", required=True); p.add_argument("--finetuned-model", required=True); p.add_argument("--report", type=Path, default=Path("docs/explain_eval_report.json")); p.add_argument("--manual-review", type=Path, default=Path("docs/explain_manual_review.md")); a = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument("--cases", type=Path, default=Path("artifacts/explain/eval_cases.jsonl")); p.add_argument("--base-model"); p.add_argument("--finetuned-model"); p.add_argument("--report", type=Path, default=Path("docs/explain_eval_report.json")); p.add_argument("--manual-review", type=Path, default=Path("docs/explain_manual_review.md")); p.add_argument("--dry-run", action="store_true"); a = p.parse_args()
+    if a.dry_run:
+        if not a.cases.exists():
+            cmd=[sys.executable,'-m','data_tools.make_explain_eval_cases','--out',str(a.cases)]
+            subprocess.run(cmd,check=True)
+        rows=[json.loads(line) for line in a.cases.read_text().splitlines() if line.strip()]
+        # Use only the deterministic template and a mock invalid provider; no sockets or weights.
+        for row in rows:
+            evidence=row['evidence']; templ=template_for(evidence)
+            if not validate_explanation(evidence,templ).valid:
+                raise SystemExit(f"FAIL: template rejected for {row['case_id']}")
+            mocked='not-json'
+            if evaluate_one(evidence,mocked,0.0)['accepted']:
+                raise SystemExit(f"FAIL: mock invalid response accepted for {row['case_id']}")
+        print(json.dumps({'mode':'dry-run','case_count':len(rows),'template_valid':len(rows),'mock_invalid_rejected':len(rows),'network_calls':0,'weights_loaded':False},indent=2)); return
+    if not a.base_model or not a.finetuned_model: p.error('--base-model and --finetuned-model are required unless --dry-run is used')
     rows = [json.loads(line) for line in a.cases.read_text().splitlines() if line.strip()]
     if len(rows) < 50: raise SystemExit(f"Need at least 50 evidence cases; got {len(rows)}")
     os.environ["FORGE_EXPLAIN_LLM"] = "1"; os.environ["FORGE_EXPLAIN_PROVIDER"] = os.getenv("FORGE_EXPLAIN_PROVIDER", "ollama")
