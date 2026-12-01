@@ -229,12 +229,26 @@ async function main() {
   await page.waitForTimeout(400)
   console.log('Manual click pause & Resume auto PASS')
 
-  // 6. ?mode=offline-sim fallback verification (zero backend calls)
+  // 6. ?mode=offline-sim fallback verification (zero backend calls, NEVER shows "real" badge)
   await page.goto(`${FRONTEND_URL}/machines/cnc_mill_01?mode=offline-sim`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-testid="offline-sim-banner"]', { timeout: 10000 })
   const bannerText = await page.locator('[data-testid="offline-sim-banner"]').innerText()
   if (!bannerText.includes('SIMULATED PLAYBACK — scripted scenario, not live model output')) {
     throw new Error(`Unexpected offline-sim banner: ${bannerText}`)
+  }
+  for (const offId of ['healthy', 'inner', 'unbalance', 'coolant_loss']) {
+    await page.locator('[data-testid="scenario-select"]').selectOption(offId)
+    await page.waitForTimeout(350)
+    const scBadge = (await page.locator('[data-testid="scenario-source-badge"]').innerText()).toLowerCase()
+    if (scBadge.includes('real') || scBadge.includes('replay')) {
+      throw new Error(`Offline-sim scenario ${offId} showed forbidden real/replay badge: ${scBadge}`)
+    }
+    const partBadges = await page.locator('[data-testid="data-source-badge"]').allInnerTexts()
+    for (const pb of partBadges) {
+      if (pb.toLowerCase().includes('real') || pb.toLowerCase().includes('replay')) {
+        throw new Error(`Offline-sim scenario ${offId} showed forbidden part badge: ${pb}`)
+      }
+    }
   }
   await page.locator('[data-testid="scenario-select"]').selectOption('inner')
   await page.waitForFunction(
@@ -244,7 +258,7 @@ async function main() {
   )
   await page.waitForTimeout(600)
   await page.screenshot({ path: `${SCREENSHOT_DIR}/offline-sim.png`, fullPage: true })
-  console.log('Offline-sim mode PASS')
+  console.log('Offline-sim mode PASS (no real/replay badges)')
 
   await browser.close()
 

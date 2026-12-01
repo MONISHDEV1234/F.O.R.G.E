@@ -29,6 +29,7 @@ import { MachineTwin3D } from '../components/MachineTwin3D'
 import { NamurBadge } from '../components/NamurBadge'
 import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
+import { getScenarioBadge } from '../config/scenarioSources'
 import type { DataSourceKind, NamurCode, PartHealth } from '../types/forge'
 import { buildOfflineSnapshot, OFFLINE_SCENARIOS } from '../utils/offlineSim'
 
@@ -307,15 +308,15 @@ export function MachineTwinPage() {
   }
 
   const activeScenarioDef = scenarios.find((s) => s.id === selectedScenario)
-  const scenarioSourceLabel =
-    activeScenarioDef?.data_source === 'real replay'
-      ? 'real recorded data (replay)'
-      : activeScenarioDef?.data_source === 'published synthetic'
-        ? 'published synthetic (AI4I 2020)'
-        : 'SIMULATED'
+  const scenarioSourceLabel = getScenarioBadge(
+    selectedScenario,
+    offlineSimMode,
+    activeScenarioDef?.data_source,
+  )
 
-  const machineDataSource: DataSourceKind =
-    activePart?.data_source_label === 'real replay' || activePart?.data_source === 'replay'
+  const machineDataSource: DataSourceKind = offlineSimMode
+    ? 'simulated'
+    : activePart?.data_source_label === 'real replay' || activePart?.data_source === 'replay'
       ? 'real replay'
       : inferDataSource(machine)
 
@@ -723,12 +724,16 @@ export function MachineTwinPage() {
           >
             <div>
               <h3 className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-                Vibration waveform (replayed real data)
+                {offlineSimMode
+                  ? 'Vibration waveform (SIMULATED PLAYBACK — scripted)'
+                  : 'Vibration waveform (replayed real data)'}
               </h3>
               <p className="mb-1 truncate text-[10px] text-slate-400">
-                {replayMeta && replayMeta.waveform.length > 0
-                  ? `${replayMeta.file} · win ${replayMeta.waveform_window_idx ?? 0} @ ${replayMeta.fs_label ?? '51.2 kHz'}`
-                  : 'Select Bearing wear / Unbalance to view waveform'}
+                {offlineSimMode
+                  ? 'Scripted offline playback — not live model output'
+                  : replayMeta && replayMeta.waveform.length > 0
+                    ? `${replayMeta.file} · win ${replayMeta.waveform_window_idx ?? 0} @ ${replayMeta.fs_label ?? '51.2 kHz'}`
+                    : 'Select Bearing wear / Unbalance to view waveform'}
               </p>
               <div className="h-20 w-full">
                 <ResponsiveContainer width="100%" height="100%">

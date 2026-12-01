@@ -5,7 +5,7 @@ From `forge-v4-clean/` (works with Wi-Fi off):
 ```bash
 ./run.sh
 ```
-Open `http://localhost:5173` in the browser. (If the backend is unavailable, open `http://localhost:5173/machines/cnc_mill_01?mode=offline-sim` or toggle **Offline-sim mode** in **Advanced / engineer** for deterministic scripted playback with the persistent `"SIMULATED PLAYBACK — scripted scenario, not live model output"` banner.)
+Open `http://localhost:5173` in the browser. (If the backend is unavailable, open `http://localhost:5173/machines/cnc_mill_01?mode=offline-sim` or toggle **Offline-sim mode** in **Advanced / engineer** for deterministic scripted playback with the persistent `"SIMULATED PLAYBACK — scripted scenario, not live model output"` banner; all scenarios and parts in offline-sim mode are labeled `SIMULATED` / `SIMULATED PLAYBACK`, never `real replay`.)
 
 ---
 

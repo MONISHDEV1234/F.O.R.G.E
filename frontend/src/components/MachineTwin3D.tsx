@@ -1122,7 +1122,7 @@ export function MachineTwin3D({
             {activePreset ? `Scenario: ${activePreset}` : 'Live Telemetry'}
           </span>
           <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-cyan-300">
-            {dataSource === 'replay' ? 'real replay' : dataSource}
+            {dataSource === 'replay' ? 'real replay' : dataSource === 'simulated' ? 'SIMULATED' : dataSource}
           </span>
         </div>
       </div>

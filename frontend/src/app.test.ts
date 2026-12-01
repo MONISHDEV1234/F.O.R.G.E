@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { inferDataSource } from './api/client'
 import { NAMUR_META } from './components/NamurBadge'
 import { useForgeStore } from './store/useForgeStore'
+import { getScenarioBadge, OFFLINE_PLAYBACK_BANNER, SCENARIO_SOURCE_MAP } from './config/scenarioSources'
+import { buildOfflineSnapshot, OFFLINE_SCENARIOS } from './utils/offlineSim'
 import cncMillSpec from '../../backend/config/machines/cnc_mill.json'
 
 describe('Phase 4 frontend unit tests', () => {
@@ -76,5 +78,28 @@ describe('Phase 4 frontend unit tests', () => {
     const mod = await import('./hooks/useMachineStream')
     expect(typeof mod.useMachineStream).toBe('function')
     vi.unstubAllGlobals()
+  })
+
+  it('matches SCENARIO_SOURCE_MAP for live scenarios', () => {
+    for (const [id, expected] of Object.entries(SCENARIO_SOURCE_MAP)) {
+      expect(getScenarioBadge(id, false)).toBe(expected)
+    }
+  })
+
+  it('never shows a "real" or "replay" badge in offline-sim mode', () => {
+    for (const sc of OFFLINE_SCENARIOS) {
+      expect(sc.data_source).toBe('simulated')
+      const badge = getScenarioBadge(sc.id, true)
+      expect(badge).toBe(OFFLINE_PLAYBACK_BANNER)
+      expect(badge.toLowerCase()).not.toContain('real')
+      expect(badge.toLowerCase()).not.toContain('replay')
+
+      const snap = buildOfflineSnapshot(sc.id, 1)
+      for (const part of snap.parts) {
+        expect(part.data_source).toBe('simulated')
+        expect((part.data_source_label ?? '').toLowerCase()).not.toContain('real')
+        expect((part.data_source_label ?? '').toLowerCase()).not.toContain('replay')
+      }
+    }
   })
 })

@@ -24,6 +24,7 @@ data/mafaulda/
 *.mat
 *.csv
 !data/processed/**
+data/processed/mafaulda_features.npz
 
 # ── ML model artifacts ─────────────────────────────────
 # (processed / small .npz are OK; large binary models are not)
@@ -42,6 +43,7 @@ backend/models/
 node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/*.tsbuildinfo
 
 # ── Misc ───────────────────────────────────────────────
 .DS_Store
