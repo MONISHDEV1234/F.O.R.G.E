@@ -17,3 +17,6 @@
 
 6. **133-feature rolling pipeline vs 19-feature benchmark:**
    In single-bearing HUST with ~197 training windows per file, the 133-feature rolling pipeline achieves `58.80%` pooled recall at `3.89%` FAR (collapsing to `13.17%` in Rotation 3) vs `93.37%` pooled recall at `7.10%` FAR for the 19-feature model.
+
+7. **MaFaulDa speed extrapolation & horizontal misalignment limitation:**
+   On MaFaulDa (UFRJ, `50 kHz`, `normal` / `imbalance` / `horizontal_misalignment`), training on low speeds and testing on unseen higher speeds (Protocol 1) fails (`AUROC 0.4616` `[0.3168, 0.6110]` for `base_19`; `0.3426` `[0.2124, 0.4737]` for `sync_30`). On interleaved speeds (Protocol 2), `sync_30` does not show a statistically significant AUROC improvement over `base_19` (`0.8845` `[0.7778, 0.9624]` vs `0.8555` `[0.7440, 0.9430]`), and under `p99` calibration `horizontal_misalignment` recall drops to `14.23%` (`[1.18%, 33.84%]`).

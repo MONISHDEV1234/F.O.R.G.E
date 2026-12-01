@@ -559,9 +559,14 @@ export function MachineTwinPage() {
                 <option value={18}>18s</option>
               </select>
             </div>
-            {(replayMsg || replayError || demoRunning) && (
+            {(replayMsg || replayError || demoRunning || selectedScenario === 'unbalance' || selectedScenario === 'misalignment') && (
               <p className={`text-[10px] leading-tight ${replayError ? 'text-red-400' : 'text-slate-400'}`}>
-                {demoRunning ? DEMO_STEPS[demoStepIdx].caption : replayError ?? replayMsg}
+                {demoRunning
+                  ? DEMO_STEPS[demoStepIdx].caption
+                  : replayError ??
+                    (selectedScenario === 'unbalance' || selectedScenario === 'misalignment'
+                      ? `${replayMsg ? replayMsg + ' · ' : ''}Detection on this class: see docs/benchmark.md §5 (weak on horizontal misalignment & speed extrapolation).`
+                      : replayMsg)}
               </p>
             )}
           </div>

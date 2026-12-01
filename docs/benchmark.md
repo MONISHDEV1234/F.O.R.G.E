@@ -199,24 +199,26 @@ Using documented HUST bearing geometry (`docs/data.md`, `1,500 RPM` = `25.0 Hz` 
 
 ---
 
-## 5. MaFaulDa Rotating-Machinery Benchmark (Rotation-Speed File Split)
+## 5. MaFaulDa Rotating-Machinery Benchmark (Side-by-Side: `base_19` vs `sync_30`)
 
 **Reproduce command (run from repo root with `backend/venv` activated, requires local `data/processed/mafaulda_features.npz`):**
 ```bash
 python -m data_tools.benchmark_mafaulda
 ```
 
-- **Protocol:** File-level split sorted by rotation speed (Hz in filename):
-  - `train` (`normal` only): `17` files (`1,683` windows)
-  - `val`: `16` normal + `12` fault files (`6` `imbalance` + `6` `horizontal_misalignment`) → selected `q = p99` (`thresh = 0.09831`), `k = 5, n = 8`
-  - `test` (held-out speeds): `16` normal files (`1,584` windows, `80.0 s`) + `24` fault files (`2,376` windows, `12` `imbalance` + `12` `horizontal_misalignment`); **fault prevalence = `60.0%`**
-- **Feature caveat:** Uses the **same 19-feature set designed for rolling-element bearings** (HUST) at `50,000 Hz` (`5,000`-sample windows, `50%` overlap, channel 2 `underhang_radial`).
+- **Tachometer verification:** Rising-edge midpoint detection with `5 ms` debounce on column `0` succeeded on all `85/85` processed files (`tach_failures = 0`).
+- **Feature sets compared:**
+  - `base_19`: original 19 bearing-oriented features (`0.100 s` window at `50,000 Hz`, col 2 `underhang_radial`).
+  - `sync_30`: `base_19` + 11 shaft-synchronous & `<500 Hz` features (`1x/2x/3x` underhang, `1x/2x` overhang, `1x` cross-location phase `cos/sin`, and 4 bands `<500 Hz` from a `0.500 s` Hann context).
 
-### Results (`test` set, 1,000-iteration file-level bootstrap 95% CIs)
-- **AUROC:** `0.9060` (`95%` CI: `[0.8175, 0.9691]`)
-- **Window FAR (held-out normal):** `4.67%` (`95%` CI: `[0.00%, 12.75%]`)
-- **Normal false-alarm episodes (`k=5, n=8`):** `7` episodes in `80.0 s`
-- **Overall Fault Recall (window):** `45.50%` (`95%` CI: `[26.97%, 65.41%]`) · **`11/24` fault files detected**
-- **Per-class recall:**
-  - `imbalance` (`12` files, `1,188` windows): **`74.24%`** (`95%` CI: `[49.24%, 93.18%]`)
-  - `horizontal_misalignment` (`12` files, `1,188` windows): **`16.75%`** (`95%` CI: `[0.00%, 33.59%]`) — **poor** because the bearing-oriented 19-feature set (high-frequency FFT bands + Hilbert envelope) does not target low-frequency `1×`/`2×` RPM shaft-misalignment harmonics.
+| Protocol & Feature Set | Prevalence | Val `(q, k, n)` | AUROC `[95% CI]` | Window FAR `[95% CI]` | Normal Episodes | Fault Recall `[95% CI]` | `imbalance` Recall | `horizontal_misalignment` Recall |
+|---|---|---|---|---|---|---|---|---|
+| **P1 Disjoint Speeds (`base_19`)** | `58.5%` | `p99, k=3, n=5` | `0.4616` `[0.3168, 0.6110]` | `4.28%` `[2.08%, 6.71%]` | `8` in `85.0 s` | `19.91%` `[11.78%, 29.04%]` (`13/24`) | `31.73%` `[22.14%, 41.75%]` | `8.08%` `[0.34%, 20.88%]` |
+| **P1 Disjoint Speeds (`sync_30`)** | `58.5%` | `p99, k=5, n=8` | `0.3426` `[0.2124, 0.4737]` | `1.72%` `[0.42%, 3.45%]` | `1` in `85.0 s` | `5.13%` `[1.73%, 9.22%]` (`0/24`) | `10.10%` `[4.04%, 17.17%]` | `0.17%` `[0.00%, 0.42%]` |
+| **P2 Interleaved (`base_19`)** | `60.0%` | `p90, k=2, n=3` | `0.8555` `[0.7440, 0.9430]` | `18.75%` `[7.20%, 33.15%]` | `50` in `80.0 s` | `69.78%` `[55.05%, 84.14%]` (`23/24`) | `78.96%` `[58.42%, 96.97%]` | `60.61%` `[37.29%, 82.67%]` |
+| **P2 Interleaved (`sync_30`)** | `60.0%` | `p99, k=5, n=8` | `0.8845` `[0.7778, 0.9624]` | `5.11%` `[0.00%, 13.57%]` | `6` in `80.0 s` | `37.46%` `[20.36%, 55.94%]` (`10/24`) | `60.69%` `[33.33%, 85.69%]` | `14.23%` `[1.18%, 33.84%]` |
+
+> **Honest conclusions:**
+> 1. **Speed extrapolation fails (Protocol 1):** Both `base_19` (`AUROC 0.4616`) and `sync_30` (`AUROC 0.3426`) perform below chance when trained on low speeds and tested on unseen higher speeds.
+> 2. **No proven improvement from `sync_30` (Protocol 2):** AUROC CIs overlap (`[0.7440, 0.9430]` vs `[0.7778, 0.9624]`). Under `p99` calibration, `sync_30` reduces FAR (`5.11%` vs `18.75%`) but drops `horizontal_misalignment` recall to **`14.23%`** (`[1.18%, 33.84%]`).
+> 3. **Bearing-oriented baseline:** The 19-feature set was designed for bearings, and adding shaft-synchronous features to an unsupervised `IsolationForest` does not resolve misalignment or cross-speed generalization.

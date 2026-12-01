@@ -1,21 +1,18 @@
 """
 File-level benchmark for MaFaulDa (normal, imbalance, horizontal_misalignment)
-from data/processed/mafaulda_features.npz.
+comparing:
+  - Feature sets:
+      (a) base_19: 19 bearing-oriented features (X_{cls})
+      (b) sync_30: 19 base + 11 shaft-synchronous & <500 Hz features (X_sync_{cls})
+  - Split protocols (strictly by FILE, never by window):
+      Protocol 1 (Speed Extrapolation): train on lower normal speeds, val on mid
+        normal speeds + low fault speeds, test on high normal + high fault speeds.
+      Protocol 2 (Interleaved Same-Speed-Range): train/val/test interleaved by
+        idx % 3 across the same speed range so speed extrapolation is not confounded.
 
-Split strictly by FILE and rotation speed (Hz in filename, e.g. 12.288.csv):
-  - normal files (49): sorted by speed, assigned deterministically by speed index:
-      idx % 3 == 0 -> train (healthy only)
-      idx % 3 == 1 -> val
-      idx % 3 == 2 -> test (held-out speeds)
-  - fault files (imbalance, horizontal_misalignment):
-      first ~1/3 by speed -> val (for threshold/persistence calibration)
-      remaining ~2/3 -> test (strictly disjoint from val)
-
-Uses the exact same detector (StandardScaler + IsolationForest(n_estimators=200,
-random_state=42)), percentile q threshold calibration, (k, n) persistence sweep,
-and 1,000-iteration file-level bootstrap 95% CIs as data_tools/evaluate_hust.py.
-Note: The 19-feature set was designed for rolling-element bearings (HUST), not
-shaft imbalance/misalignment.
+Uses StandardScaler + IsolationForest(n_estimators=200, random_state=42),
+percentile q calibration on validation normal, (k, n) persistence sweep, and
+1,000-iteration file-level bootstrap 95% CIs (matching data_tools/evaluate_hust.py).
 
 Run:
     backend/venv/bin/python -m data_tools.benchmark_mafaulda
@@ -45,13 +42,14 @@ def _parse_speed_hz(source_file: str) -> float:
         return 0.0
 
 
-def load_mafaulda_records(npz_path: Path = NPZ_PATH) -> tuple[list[dict], dict]:
+def load_mafaulda_records(npz_path: Path = NPZ_PATH, use_sync: bool = False) -> tuple[list[dict], dict]:
     d = np.load(str(npz_path), allow_pickle=True)
     meta = d["metadata"][0]
+    prefix = "X_sync_" if use_sync else "X_"
     records = []
     for entry in meta["file_registry"]:
         lbl = entry["fault_type"]
-        X_cls = d[f"X_{lbl}"]
+        X_cls = d[f"{prefix}{lbl}"]
         s, e = entry["class_row_start"], entry["class_row_end"]
         records.append({
             "file": entry["source_file"],
@@ -64,7 +62,22 @@ def load_mafaulda_records(npz_path: Path = NPZ_PATH) -> tuple[list[dict], dict]:
     return records, meta
 
 
-def split_by_rotation_speed(records: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+def split_extrapolation(records: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    """Protocol 1: disjoint speed bands (train low, val mid, test high)."""
+    norm = sorted([r for r in records if r["label"] == "normal"], key=lambda r: (r["speed_hz"], r["archive_member"]))
+    n1 = len(norm) // 3
+    n2 = (2 * len(norm)) // 3
+    train, val, test = norm[:n1], norm[n1:n2], norm[n2:]
+    for cls in FAULT_CLASSES:
+        cls_recs = sorted([r for r in records if r["label"] == cls], key=lambda r: (r["speed_hz"], r["archive_member"]))
+        nv = max(1, len(cls_recs) // 3)
+        val.extend(cls_recs[:nv])
+        test.extend(cls_recs[nv:])
+    return train, val, test
+
+
+def split_interleaved(records: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    """Protocol 2: interleaved across the exact same speed range."""
     norm = sorted([r for r in records if r["label"] == "normal"], key=lambda r: (r["speed_hz"], r["archive_member"]))
     train, val, test = [], [], []
     for idx, r in enumerate(norm):
@@ -74,17 +87,13 @@ def split_by_rotation_speed(records: list[dict]) -> tuple[list[dict], list[dict]
             val.append(r)
         else:
             test.append(r)
-
     for cls in FAULT_CLASSES:
         cls_recs = sorted([r for r in records if r["label"] == cls], key=lambda r: (r["speed_hz"], r["archive_member"]))
-        n_val = max(1, len(cls_recs) // 3)
-        val.extend(cls_recs[:n_val])
-        test.extend(cls_recs[n_val:])
-
-    tr_set = {r["archive_member"] for r in train}
-    va_set = {r["archive_member"] for r in val}
-    te_set = {r["archive_member"] for r in test}
-    assert not (tr_set & va_set) and not (tr_set & te_set) and not (va_set & te_set)
+        for idx, r in enumerate(cls_recs):
+            if idx % 3 == 0:
+                val.append(r)
+            else:
+                test.append(r)
     return train, val, test
 
 
@@ -182,11 +191,14 @@ def bootstrap_file_cis(test_scored: list[dict], thresh: float, n_boot: int = 100
     return out
 
 
-def main() -> None:
-    if not NPZ_PATH.exists():
-        raise FileNotFoundError(f"{NPZ_PATH} not found")
-    records, _ = load_mafaulda_records(NPZ_PATH)
-    train, val, test = split_by_rotation_speed(records)
+def run_one(proto_name: str, split_fn, use_sync: bool) -> dict:
+    records, _ = load_mafaulda_records(NPZ_PATH, use_sync=use_sync)
+    train, val, test = split_fn(records)
+
+    tr_set = {r["archive_member"] for r in train}
+    va_set = {r["archive_member"] for r in val}
+    te_set = {r["archive_member"] for r in test}
+    assert not (tr_set & va_set) and not (tr_set & te_set) and not (va_set & te_set)
 
     X_tr = np.concatenate([r["X"] for r in train], axis=0)
     scaler = StandardScaler()
@@ -211,19 +223,28 @@ def main() -> None:
     res = evaluate_scored(test_scored, best["threshold"], best["k"], best["n"])
     cis = bootstrap_file_cis(test_scored, best["threshold"])
     prevalence = res["n_fault_windows"] / (res["n_fault_windows"] + res["n_normal_windows"])
-
-    print(f"Train normal: {len(train)} files ({len(X_tr)} windows)")
-    print(f"Val: {sum(r['label']=='normal' for r in val)} normal + {sum(r['label']!='normal' for r in val)} fault files")
-    print(f"Selected on val: q=p{best['q']:g} (thresh={best['threshold']:.5f}), k={best['k']}, n={best['n']}")
-    print(f"Test normal: {res['n_normal_files']} files ({res['n_normal_windows']} windows, {res['normal_seconds']:.1f} s)")
-    print(f"Test fault:  {res['fault_files_total']} files ({res['n_fault_windows']} windows), prevalence={prevalence*100:.1f}%")
-    print(f"AUROC:       {res['auroc']:.4f} 95% CI [{cis['auroc'][0]:.4f}, {cis['auroc'][1]:.4f}]")
-    print(f"Window FAR:  {res['far_window']*100:.2f}% 95% CI [{cis['far_window'][0]*100:.2f}%, {cis['far_window'][1]*100:.2f}%]")
-    print(f"Normal eps:  {res['normal_episodes']} episodes in {res['normal_seconds']:.1f} s")
-    print(f"Fault recall:{res['fault_recall_window']*100:.2f}% 95% CI [{cis['fault_recall'][0]*100:.2f}%, {cis['fault_recall'][1]*100:.2f}%]")
-    print(f"Files det:   {res['fault_files_detected']}/{res['fault_files_total']}")
+    feat_label = "sync_30" if use_sync else "base_19"
+    print(f"\n=== {proto_name} | {feat_label} ===")
+    print(f"Train normal: {len(train)}f ({len(X_tr)}w) | Val: {sum(r['label']=='normal' for r in val)}n+{sum(r['label']!='normal' for r in val)}f | Cal: p{best['q']:g} ({best['threshold']:.5f}), k={best['k']}, n={best['n']}")
+    print(f"Test: {res['n_normal_files']}n ({res['normal_seconds']:.1f}s) + {res['fault_files_total']}f ({res['n_fault_windows']}w), prev={prevalence*100:.1f}%")
+    print(f"AUROC={res['auroc']:.4f} [{cis['auroc'][0]:.4f}, {cis['auroc'][1]:.4f}] | FAR={res['far_window']*100:.2f}% [{cis['far_window'][0]*100:.2f}%, {cis['far_window'][1]*100:.2f}%] | eps={res['normal_episodes']} in {res['normal_seconds']:.1f}s")
+    print(f"FaultRecall={res['fault_recall_window']*100:.2f}% [{cis['fault_recall'][0]*100:.2f}%, {cis['fault_recall'][1]*100:.2f}%] | files={res['fault_files_detected']}/{res['fault_files_total']}")
     for c, (rec_w, nw, nf) in res["per_class"].items():
-        print(f"  {c}: {nf} files ({nw} w) recall={rec_w*100:.2f}% 95% CI [{cis[c][0]*100:.2f}%, {cis[c][1]*100:.2f}%]")
+        print(f"  {c}: {nf}f ({nw}w) recall={rec_w*100:.2f}% [{cis[c][0]*100:.2f}%, {cis[c][1]*100:.2f}%]")
+    return {"res": res, "cis": cis, "best": best}
+
+
+def main() -> None:
+    if not NPZ_PATH.exists():
+        raise FileNotFoundError(f"{NPZ_PATH} not found")
+    _, meta = load_mafaulda_records(NPZ_PATH, use_sync=False)
+    print(f"tach_failures={len(meta.get('tach_failures', []))}")
+    for proto_name, fn in [
+        ("Protocol 1 (Disjoint Speed Bands)", split_extrapolation),
+        ("Protocol 2 (Interleaved Same-Speed-Range)", split_interleaved),
+    ]:
+        run_one(proto_name, fn, use_sync=False)
+        run_one(proto_name, fn, use_sync=True)
 
 
 if __name__ == "__main__":
