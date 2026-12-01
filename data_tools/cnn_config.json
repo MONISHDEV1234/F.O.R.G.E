@@ -1,0 +1,14 @@
+{
+  "seed": 42,
+  "sample_rate_hz": 51200,
+  "window_samples": 5120,
+  "hop_samples": 2560,
+  "epochs": 24,
+  "batch_size": 128,
+  "learning_rate": 0.001,
+  "validation_threshold_quantile": 0.1,
+  "bootstrap_iterations": 1000,
+  "bearings": ["5", "6", "7", "8"],
+  "loads": ["00", "02", "04"],
+  "labels": ["normal", "inner", "outer", "ball", "inner_ball", "inner_outer", "outer_ball"]
+}

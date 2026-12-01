@@ -17,3 +17,7 @@
 
 6. **133-feature rolling pipeline vs 19-feature benchmark:**
    In single-bearing HUST with ~197 training windows per file, the 133-feature rolling pipeline achieves `58.80%` pooled recall at `3.89%` FAR (collapsing to `13.17%` in Rotation 3) vs `93.37%` pooled recall at `7.10%` FAR for the 19-feature model.
+
+7. **Experimental supervised fault-type CNN:** The local raw-data audit found 99 HUST MAT files. Bearings 6205–6208 have all seven classes; bearing 6204 lacks `ball` and `inner_ball` at every load and is excluded from seven-class results. The CNN has no measured performance result yet. Its scripts provide same-bearing cross-load rotations and rotated cross-bearing evaluation, with file-level leakage guards and bootstrap intervals. HUST is one testbench and does not establish generalization to other machines. The optional hint is disabled by default and cannot change detection, risk, or NAMUR.
+
+8. **Experimental explanation LLM:** Provider, validator and fallback code is experimental; the feature is disabled by default. No base model has been selected and no model weights have been downloaded. The synthetic fine-tune data is not operational evidence. No quality or acceptance improvement over the deterministic template has been established.
