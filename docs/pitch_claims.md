@@ -38,3 +38,11 @@
 
 - **Fault-type CNN hint:** The `FORGE_CNN_HINT=1` integration runs only after an existing spindle alarm and cannot change the risk index, detector, or NAMUR state. Evidence currently consists of `data_tools/audit_hust_raw.py` confirming 99 local files and documenting that bearing 6204 lacks two classes, plus code-level tests with a tiny mock ONNX fixture. No trained CNN metrics exist; do not claim it beats logistic regression, random forest, or chance. Reproduce the raw audit with `backend/venv/bin/python -m data_tools.audit_hust_raw --raw-dir data/raw/hust`.
 - **Local explanation LLM:** Experimental provider/validator/fallback code is disabled by default. Evidence currently consists of mock-provider tests and a 72-row synthetic dataset generator; no base model was selected, no weights were downloaded, and no comparison to template-only exists. Do not claim fluent text improves acceptance or quality. All synthetic training/evaluation cases must be labeled synthetic.
+
+## (f) How to Answer Frequency Questions (From `docs/frequency_facts.md`)
+
+- **Sampling rates & windows:** HUST is `51,200 Hz` (`512,000 / 51,200 = 10.000 s`; the `.mat` `fs` field `~22–25` is NOT the sampling rate). MaFaulDa is `50,000 Hz`. Both use `0.100 s` windows (`5,120` / `5,000` samples), `50%` overlap, `10.0 Hz/bin` FFT resolution, and `25,600 Hz` / `25,000 Hz` Nyquist.
+- **Replay rate vs sampling rate:** The UI replays precomputed feature windows (`~33–40` windows/s paced, `10 Hz` SSE stream), not raw `51.2 kHz` samples.
+- **Bearing fault frequencies (`6204–6208`):** Computed at nominal `1,500 RPM` (`25.0 Hz`) and assumed $\alpha = 0^\circ$ (the `.mat` `rpm` channel is unreliable). For `6206`: `BPFO = 89.21 Hz`, `BPFI = 135.79 Hz`, `BSF = 57.78 Hz`, `FTF = 9.91 Hz`.
+- **Attribution honesty:** `inner` (`I604`) hits `env_band_1 (100–300 Hz)` containing `BPFI`, but `ball` (`B604`) hits `env_band_2` harmonics and `outer` (`O604`) hits `fft_band_4 (10–25.6 kHz)` — which also lights up on normal `400 W` load (`N604`). Attribution is **not** a fault-type diagnosis.
+- **Unknowns (`TODO`):** Exact physical meaning of the `.mat` `fs` field (`~22–25`) and per-recording instantaneous shaft speed where `rpm` is missing/corrupted.
