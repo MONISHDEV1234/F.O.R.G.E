@@ -27,7 +27,6 @@ import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
 import { DataSourceBadge } from '../components/DataSourceBadge'
 import { MachineTwin3D } from '../components/MachineTwin3D'
 import { NamurBadge } from '../components/NamurBadge'
-import { PartInspectorPanel } from '../components/PartInspectorPanel'
 import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
 import type { DataSourceKind, NamurCode, PartHealth } from '../types/forge'
@@ -323,122 +322,42 @@ export function MachineTwinPage() {
   const headline = buildStatusHeadline(machine.parts, machine.baseline_state)
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2.5">
-      {/* Status Headline + Small Machine Summary Strip */}
-      <div className="uk-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <NamurBadge code={machine.namur_code} label={machine.namur_label} />
-            <h1
-              data-testid="status-headline"
-              className={`text-base font-bold tracking-tight md:text-lg ${
-                machine.namur_code === 'F' || machine.namur_code === 'O'
-                  ? 'text-red-400'
-                  : machine.namur_code === 'M'
-                    ? 'text-amber-300'
-                    : 'text-sky-300'
-              }`}
-            >
-              {headline}
-            </h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
-            <span>{machine.display_name || machine.machine_id}</span>
-            <span>·</span>
-            <span>Machine Risk: {machine.overall_risk.toFixed(1)}/100</span>
-            <span>·</span>
-            <span>Baseline: {machine.baseline_state} ({machine.baseline_pct.toFixed(0)}%)</span>
-            <BaselineCoverageBadge coverage={machine.baseline_coverage} />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setAdvancedOpen((v) => !v)}
-            className="rounded border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-cyan-400"
-          >
-            {advancedOpen ? 'Close Engineer' : 'Advanced / engineer'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setHowItWorksOpen((v) => !v)}
-            className="rounded border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-cyan-400"
-          >
-            {howItWorksOpen ? 'Close Guide' : 'How This Works'}
-          </button>
-          <span
-            className={`rounded border px-2 py-0.5 text-[11px] font-mono ${
-              offlineSimMode
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                : sseConnected
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                  : 'border-slate-700 bg-slate-800 text-slate-400'
-            }`}
-          >
-            {offlineSimMode ? 'offline-sim' : sseConnected ? 'SSE live' : 'polling'}
-          </span>
-        </div>
-      </div>
-
-      {/* How This Works Drawer */}
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2">
+      {/* Drawers (How This Works / Advanced Engineer) */}
       {howItWorksOpen && (
         <div
           data-testid="how-it-works-drawer"
-          className="rounded-lg border border-cyan-500/30 bg-slate-900/90 p-4 text-xs text-slate-300"
+          className="uk-panel p-3 text-xs text-slate-300"
         >
-          <h3 className="mb-2 text-sm font-semibold text-cyan-300">How F.O.R.G.E. v4.0 Works</h3>
-          <ul className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-sky-300">How F.O.R.G.E. v4.0 Works</h3>
+            <button type="button" onClick={() => setHowItWorksOpen(false)} className="text-xs text-slate-400 hover:text-slate-200">Close</button>
+          </div>
+          <ul className="grid grid-cols-1 gap-1 md:grid-cols-2">
             <li>
-              <strong>Data sources per component:</strong> Spindle bearings use real{' '}
-              <strong>HUST</strong> recordings (51.2 kHz); Drive Motor imbalance/misalignment use{' '}
-              real <strong>MaFaulDa</strong> recordings (50 kHz); Tool &amp; Holder uses{' '}
-              <strong>UCI AI4I 2020</strong> (published synthetic); Coolant, Ball Screw &amp; Cabinet are{' '}
-              <strong>SIMULATED</strong>.
+              <strong>Data sources:</strong> Spindle uses real <strong>HUST</strong> (51.2 kHz); Drive Motor uses real <strong>MaFaulDa</strong> (50 kHz); Tool &amp; Holder uses <strong>UCI AI4I 2020</strong> (published synthetic); others are <strong>SIMULATED</strong>.
             </li>
             <li>
-              <strong>Zero-label training:</strong> Unsupervised per-part <code>IsolationForest</code>{' '}
-              trained strictly on healthy baseline windows.
-            </li>
-            <li>
-              <strong>Risk Index (0–100):</strong> Heuristic severity index calibrated from training{' '}
-              <code>healthy_median</code> &amp; <code>healthy_iqr</code> — <strong>not a probability</strong>.
-            </li>
-            <li>
-              <strong>Features deviating most:</strong> Z-score attribution reports which features deviate most —{' '}
-              <strong>not a fault-type diagnosis</strong>.
-            </li>
-            <li className="md:col-span-2 text-slate-400">
-              <strong>Benchmarked HUST Pooled Primary (docs/benchmark.md, 150 s normal):</strong> AUROC{' '}
-              <code>0.9663</code> [0.9125, 0.9978] · Window FAR <code>7.10%</code> · Fault Recall{' '}
-              <code>93.37%</code> (<code>82/84</code> files; weakest <code>outer</code> at <code>80.17%</code>).
+              <strong>Zero-label training:</strong> Unsupervised per-part <code>IsolationForest</code> trained on healthy windows only. Risk Index (0–100) is a severity index, <strong>not a probability</strong>.
             </li>
           </ul>
         </div>
       )}
 
-      {/* Advanced / Engineer Drawer */}
       {advancedOpen && (
         <div
           data-testid="advanced-drawer"
-          className="rounded-lg border border-amber-500/30 bg-slate-900/90 p-4 text-xs text-slate-200 flex flex-col gap-3"
+          className="uk-panel border-amber-500/40 p-3 text-xs text-slate-200 flex flex-col gap-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-            <div>
-              <h3 className="text-sm font-semibold text-amber-300">Advanced / Engineer Controls</h3>
-              <p className="text-[11px] text-slate-400">
-                Manual simulator sensor overrides and browser-only offline-sim fallback toggle.
-              </p>
-            </div>
+            <span className="font-semibold text-amber-300">Advanced / Engineer Controls</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 data-testid="offline-sim-toggle"
                 onClick={() => setOfflineSimMode(!offlineSimMode)}
-                className={`rounded border px-2.5 py-1 text-xs font-semibold ${
-                  offlineSimMode
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                    : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-amber-400'
+                className={`rounded border px-2 py-0.5 text-xs font-semibold ${
+                  offlineSimMode ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 bg-slate-800 text-slate-300'
                 }`}
               >
                 Offline-sim mode: {offlineSimMode ? 'ON' : 'OFF'}
@@ -447,28 +366,28 @@ export function MachineTwinPage() {
                 <button
                   type="button"
                   onClick={() => void clearSimulatorOverrides(machineId)}
-                  className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:border-cyan-400"
+                  className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-xs text-slate-200"
                 >
                   Clear Overrides
                 </button>
               )}
+              <button type="button" onClick={() => setAdvancedOpen(false)} className="text-xs text-slate-400">Close</button>
             </div>
           </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
             {[
-              { key: 'spindle_vib_rms', label: 'Spindle Vib RMS', min: 0.1, max: 2.5, step: 0.05 },
-              { key: 'motor_temp', label: 'Motor Temp (°C)', min: 40, max: 130, step: 1 },
-              { key: 'motor_current', label: 'Motor Current (A)', min: 5, max: 25, step: 0.5 },
-              { key: 'cutting_force', label: 'Cutting Force (N)', min: 150, max: 700, step: 10 },
-              { key: 'coolant_flow', label: 'Coolant Flow (L/m)', min: 0.5, max: 20, step: 0.5 },
-              { key: 'cabinet_temp', label: 'Cabinet Temp (°C)', min: 25, max: 95, step: 1 },
-              { key: 'power_draw', label: 'Power Draw (kW)', min: 3, max: 20, step: 0.5 },
+              { key: 'spindle_vib_rms', label: 'Spindle Vib', min: 0.1, max: 2.5, step: 0.05 },
+              { key: 'motor_temp', label: 'Motor °C', min: 40, max: 130, step: 1 },
+              { key: 'motor_current', label: 'Motor A', min: 5, max: 25, step: 0.5 },
+              { key: 'cutting_force', label: 'Cut N', min: 150, max: 700, step: 10 },
+              { key: 'coolant_flow', label: 'Cool L/m', min: 0.5, max: 20, step: 0.5 },
+              { key: 'cabinet_temp', label: 'Cab °C', min: 25, max: 95, step: 1 },
+              { key: 'power_draw', label: 'Power kW', min: 3, max: 20, step: 0.5 },
             ].map((s) => (
-              <label key={s.key} className="flex flex-col gap-1 rounded border border-slate-800 bg-slate-950/60 p-2">
-                <div className="flex justify-between font-mono text-[11px]">
+              <label key={s.key} className="flex flex-col gap-0.5 rounded border border-slate-800 bg-slate-950/60 p-1.5">
+                <div className="flex justify-between font-mono text-[10px]">
                   <span className="text-slate-300">{s.label}</span>
-                  <span className="text-cyan-300">{manualSliders[s.key]}</span>
+                  <span className="text-sky-300">{manualSliders[s.key]}</span>
                 </div>
                 <input
                   type="range"
@@ -489,40 +408,99 @@ export function MachineTwinPage() {
         </div>
       )}
 
-      {/* Scenario Selector + Demo Mode */}
-      <div className="uk-panel flex flex-col gap-1 px-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-300">
-              <span>Scenario:</span>
-              <select
-                data-testid="scenario-select"
-                aria-label="Scenario"
-                value={selectedScenario}
-                onChange={(e) => void runScenario(e.target.value)}
-                className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100"
+      {/* 2-Column Cockpit Layout: Left Sidebar + Right Main */}
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
+        {/* LEFT SIDEBAR: Machine Info + Risk Gauge + Scenario Controls + Ranked Components */}
+        <div className="flex flex-col gap-2.5 lg:col-span-4 xl:col-span-3">
+          {/* Machine Header & Status Headline */}
+          <div className="uk-panel p-3 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-100 truncate">
+                {machine.display_name || machine.machine_id}
+              </span>
+              <span
+                className={`rounded border px-1.5 py-0.5 text-[10px] font-mono ${
+                  offlineSimMode
+                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    : sseConnected
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                      : 'border-slate-700 bg-slate-800 text-slate-400'
+                }`}
               >
-                {scenarios.map((sc) => (
-                  <option key={sc.id} value={sc.id}>
-                    {sc.label}
-                  </option>
-                ))}
-                {hasLiveNode && <option value="live">Live source (edge ingest)</option>}
-              </select>
-            </label>
+                {offlineSimMode ? 'offline-sim' : sseConnected ? 'LIVE' : 'polling'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <span>{machine.machine_id} · base {machine.baseline_pct.toFixed(0)}%</span>
+              <BaselineCoverageBadge coverage={machine.baseline_coverage} />
+            </div>
+            <div className="flex items-start gap-2 border-t border-slate-800/80 pt-1.5">
+              <NamurBadge code={machine.namur_code} label={machine.namur_label} />
+              <h1
+                data-testid="status-headline"
+                className={`text-xs font-bold leading-snug ${
+                  machine.namur_code === 'F' || machine.namur_code === 'O'
+                    ? 'text-red-400'
+                    : machine.namur_code === 'M'
+                      ? 'text-amber-300'
+                      : 'text-sky-300'
+                }`}
+              >
+                {headline}
+              </h1>
+            </div>
+            <div className="flex items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((v) => !v)}
+                className="flex-1 rounded border border-slate-700 bg-slate-900/80 px-2 py-1 text-[10px] font-medium text-slate-200 hover:border-sky-400"
+              >
+                {advancedOpen ? 'Close Engineer' : 'Advanced / engineer'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setHowItWorksOpen((v) => !v)}
+                className="flex-1 rounded border border-slate-700 bg-slate-900/80 px-2 py-1 text-[10px] font-medium text-slate-200 hover:border-sky-400"
+              >
+                {howItWorksOpen ? 'Close Guide' : 'How This Works'}
+              </button>
+            </div>
+          </div>
 
-            <span
-              data-testid="scenario-source-badge"
-              className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
-                scenarioSourceLabel.includes('real')
-                  ? 'border-purple-400/50 bg-purple-500/15 text-purple-200'
-                  : scenarioSourceLabel.includes('published')
-                    ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-                    : 'border-slate-500/50 bg-slate-700/60 text-slate-200'
-              }`}
+          {/* Scenario & Demo Controls */}
+          <div className="uk-panel p-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Scenario Control
+              </span>
+              <span
+                data-testid="scenario-source-badge"
+                className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                  scenarioSourceLabel.includes('real')
+                    ? 'border-purple-400/50 bg-purple-500/15 text-purple-200'
+                    : scenarioSourceLabel.includes('published')
+                      ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                      : 'border-slate-500/50 bg-slate-700/60 text-slate-200'
+                }`}
+              >
+                {scenarioSourceLabel}
+              </span>
+            </div>
+
+            <select
+              data-testid="scenario-select"
+              aria-label="Scenario"
+              value={selectedScenario}
+              onChange={(e) => void runScenario(e.target.value)}
+              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-medium text-slate-100"
             >
-              {scenarioSourceLabel}
-            </span>
+              {scenarios.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.label}
+                </option>
+              ))}
+              {hasLiveNode && <option value="live">Live source (edge ingest)</option>}
+            </select>
 
             {!offlineSimMode && (
               <select
@@ -537,12 +515,12 @@ export function MachineTwinPage() {
                   try {
                     const res = await triggerReplayFile(fn)
                     setSelectedScenario(res.preset)
-                    setReplayMsg(`Replaying ${res.file} (${res.preset}) on ${res.machine_id}/spindle`)
+                    setReplayMsg(`Replaying ${res.file} (${res.preset})`)
                   } catch (err) {
                     setReplayError(err instanceof Error ? err.message : 'File replay failed')
                   }
                 }}
-                className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200"
+                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300"
               >
                 <option value="">Pick a HUST file…</option>
                 {replayFiles.map((f) => (
@@ -552,55 +530,180 @@ export function MachineTwinPage() {
                 ))}
               </select>
             )}
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={startDemo}
-              disabled={demoRunning}
-              className="rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
-            >
-              {demoRunning ? `Demo Running (${demoStepIdx + 1}/4)…` : 'Start Demo'}
-            </button>
-            <button
-              type="button"
-              onClick={stopAndReset}
-              className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-red-400"
-            >
-              Stop / Reset
-            </button>
-            <label className="flex items-center gap-1 text-xs text-slate-400">
-              <span>Step:</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={startDemo}
+                disabled={demoRunning}
+                className="flex-1 rounded bg-sky-500 px-2 py-1 text-[11px] font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+              >
+                {demoRunning ? `Demo (${demoStepIdx + 1}/4)…` : 'Start Demo'}
+              </button>
+              <button
+                type="button"
+                onClick={stopAndReset}
+                className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-red-400"
+              >
+                Reset
+              </button>
               <select
                 value={demoStepSec}
                 onChange={(e) => setDemoStepSec(Number(e.target.value))}
                 aria-label="Demo step duration"
-                className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-200"
+                className="rounded border border-slate-700 bg-slate-950 px-1 py-1 text-[11px] text-slate-200"
               >
-                <option value={5}>5 s</option>
-                <option value={12}>12 s</option>
-                <option value={18}>18 s</option>
+                <option value={5}>5s</option>
+                <option value={12}>12s</option>
+                <option value={18}>18s</option>
               </select>
-            </label>
+            </div>
+            {(replayMsg || replayError || demoRunning) && (
+              <p className={`text-[10px] leading-tight ${replayError ? 'text-red-400' : 'text-slate-400'}`}>
+                {demoRunning ? DEMO_STEPS[demoStepIdx].caption : replayError ?? replayMsg}
+              </p>
+            )}
+          </div>
+
+          {/* Ranked Components List (worst first) */}
+          <div data-testid="ranked-components-list" className="uk-panel p-3 flex-1">
+            <div className="mb-1.5 flex items-center justify-between">
+              <h2 className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                Components (worst first)
+              </h2>
+              <span className="text-[10px] text-slate-500">Click row</span>
+            </div>
+            <div className="flex flex-col gap-1">
+              {rankedParts.map((p) => {
+                const isFocused = activePart?.part_id === p.part_id
+                const src = p.data_source_label || p.data_source
+                return (
+                  <button
+                    key={p.part_id}
+                    type="button"
+                    data-testid={`component-row-${p.part_id}`}
+                    onClick={() => handleManualPartSelect(p.part_id)}
+                    className={`flex items-center justify-between gap-1.5 rounded border px-2 py-1 text-left transition ${
+                      isFocused
+                        ? 'border-sky-400 bg-sky-500/15 text-slate-100'
+                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: p.namur_color }} />
+                      <span className="truncate text-[11px] font-medium">{p.label}</span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <DataSourceBadge source={src} />
+                      <span className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[10px]">
+                        {p.namur_code}·{p.risk_ema.toFixed(0)}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-          <span>
-            {demoRunning
-              ? DEMO_STEPS[demoStepIdx].caption
-              : replayMeta
-                ? `Active file: ${replayMeta.file} (${replayMeta.bearing_model}, ${replayMeta.load_w}) · Baseline: ${replayMeta.baseline_files.join(', ')}`
-                : replayMsg ?? 'Select a scenario or click Start Demo; camera auto-focuses on the worst component.'}
-          </span>
-          {replayError && <span className="text-red-400">{replayError}</span>}
-        </div>
-      </div>
+        {/* RIGHT MAIN COCKPIT: Top Per-Component KPI Cards -> Wide 3D Twin -> Bottom Waveform & FFT */}
+        <div className="flex flex-col gap-2.5 lg:col-span-8 xl:col-span-9">
+          {/* Top Per-Component KPI & Explanation Strip */}
+          {activePart && (
+            <div
+              data-testid="part-inspector-panel"
+              data-part-id={activePart.part_id}
+              data-namur={activePart.namur_code}
+              className="grid grid-cols-1 gap-2 md:grid-cols-12"
+            >
+              {/* Risk Index + Explanation + What To Do (4 cols) */}
+              <div className="uk-panel p-2.5 md:col-span-5 flex flex-col justify-between gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-bold text-sm text-slate-100 truncate">{activePart.label}</span>
+                    <DataSourceBadge source={activePart.data_source_label || activePart.data_source || machineDataSource} />
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <NamurBadge code={activePart.namur_code} label={activePart.namur_label} />
+                    <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-xs font-bold text-sky-300">
+                      Risk {activePart.risk_ema.toFixed(1)}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[11px] leading-snug text-slate-300 line-clamp-2">
+                  {activePart.explanation}
+                </p>
+                {activePart.recommendation && (
+                  <p className="text-[11px] leading-snug text-sky-300 truncate" data-testid="part-recommendation">
+                    <strong>What to do:</strong> {activePart.recommendation}
+                  </p>
+                )}
+              </div>
 
-      {/* Main Single-Page 3-Column Bento Grid */}
-      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
-        <div className="flex flex-col gap-2.5 lg:col-span-7 xl:col-span-5">
+              {/* 4 Focused Sensor/Feature KPI Cards (2x2 grid in 4 cols) */}
+              <div className="grid grid-cols-2 gap-2 md:col-span-4">
+                {(activePart.baseline_bands && activePart.baseline_bands.length > 0
+                  ? activePart.baseline_bands.slice(0, 4).map((b) => ({
+                      name: b.sensor,
+                      val: b.value.toFixed(2),
+                      sub: `${b.mean.toFixed(2)}±${(2 * b.std).toFixed(2)}`,
+                      z: `${b.z_score >= 0 ? '+' : ''}${b.z_score.toFixed(1)}σ`,
+                      alert: Math.abs(b.z_score) >= 3,
+                    }))
+                  : Object.entries(activePart.sensors).slice(0, 4).map(([k, v]) => ({
+                      name: k,
+                      val: Number(v).toFixed(2),
+                      sub: 'baseline collecting',
+                      z: '—',
+                      alert: false,
+                    }))
+                ).map((kpi) => (
+                  <div key={kpi.name} className="uk-panel px-2.5 py-1.5 flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-[10px] uppercase tracking-wider text-slate-400">{kpi.name}</span>
+                      <span className={`font-mono text-[10px] ${kpi.alert ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
+                        {kpi.z}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="font-mono text-lg font-bold text-slate-100">{kpi.val}</span>
+                      <span className="text-[9px] font-mono text-slate-500">{kpi.sub}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Features Deviating Most (3 cols) */}
+              <div className="uk-panel p-2.5 md:col-span-3 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                    Features Deviating Most
+                  </span>
+                  <span className="text-[9px] text-slate-500">σ vs baseline</span>
+                </div>
+                <div className="flex flex-col gap-1 mt-1">
+                  {(activePart.attribution?.contributions ?? []).slice(0, 3).map((c) => (
+                    <div key={c.sensor} className="flex flex-col gap-0.5">
+                      <div className="flex justify-between text-[10px] font-mono">
+                        <span className="truncate text-slate-200">{c.sensor}</span>
+                        <span className="text-sky-300 shrink-0">
+                          {c.z_score >= 0 ? `+${c.z_score.toFixed(1)}σ` : `${c.z_score.toFixed(1)}σ`}
+                        </span>
+                      </div>
+                      <div className="h-1 w-full overflow-hidden rounded bg-slate-800">
+                        <div className="h-full bg-sky-400" style={{ width: `${Math.min(100, Math.max(5, c.share_pct))}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                  {(!activePart.attribution || activePart.attribution.contributions.length === 0) && (
+                    <span className="text-[10px] text-slate-500">Collecting baseline…</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Center Wide 3D Digital Twin */}
           <MachineTwin3D
             machineId={machine.machine_id}
             parts={machine.parts}
@@ -613,133 +716,73 @@ export function MachineTwinPage() {
             onSelectPart={handleManualPartSelect}
           />
 
-          {/* Live Vibration Waveform & FFT Spectrum */}
+          {/* Bottom Telemetry / Waveform & FFT History */}
           <div
             data-testid="hust-evidence-panel"
-            className="uk-panel grid grid-cols-1 gap-2.5 p-3 md:grid-cols-2"
+            className="uk-panel grid grid-cols-1 gap-3 p-2.5 md:grid-cols-3"
           >
             <div>
-              <h3 className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              <h3 className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                 Vibration waveform (replayed real data)
               </h3>
-              <p className="mb-1 text-[10px] text-slate-400">
+              <p className="mb-1 truncate text-[10px] text-slate-400">
                 {replayMeta && replayMeta.waveform.length > 0
-                  ? `Recorded vibration excerpt from ${replayMeta.file}, window ${replayMeta.waveform_window_idx ?? 0} (1,024 samples @ ${replayMeta.fs_label ?? '51.2 kHz'})`
-                  : 'Select Bearing wear (HUST) or Unbalance/Misalignment (MaFaulDa) to view waveform'}
+                  ? `${replayMeta.file} · win ${replayMeta.waveform_window_idx ?? 0} @ ${replayMeta.fs_label ?? '51.2 kHz'}`
+                  : 'Select Bearing wear / Unbalance to view waveform'}
               </p>
-              <div className="h-24 w-full">
+              <div className="h-20 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={replayMeta?.waveform ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="i" hide />
-                    <YAxis stroke="#64748b" fontSize={9} width={28} />
-                    <Line
-                      type="monotone"
-                      dataKey="v"
-                      stroke="#38bdf8"
-                      strokeWidth={1.5}
-                      dot={false}
-                      isAnimationActive={false}
-                    />
+                    <YAxis stroke="#64748b" fontSize={9} width={26} />
+                    <Line type="monotone" dataKey="v" stroke="#38bdf8" strokeWidth={1.5} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
             <div>
-              <h3 className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              <h3 className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                 Computed features per window
               </h3>
-              <p className="mb-1 text-[10px] text-slate-400">
+              <p className="mb-1 truncate text-[10px] text-slate-400">
                 {replayMeta && replayMeta.fft_bands.length > 0
-                  ? `Window ${replayMeta.window_idx ?? 0} · 5 FFT bands up to ${replayMeta.nyquist_label ?? '25.6 kHz'} Nyquist`
+                  ? `Win ${replayMeta.window_idx ?? 0} · 5 FFT bands (${replayMeta.nyquist_label ?? '25.6 kHz'})`
                   : '5 FFT bands up to Nyquist'}
               </p>
-              <div className="h-24 w-full">
+              <div className="h-20 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={replayMeta?.fft_bands ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="band" stroke="#64748b" fontSize={9} />
-                    <YAxis stroke="#64748b" fontSize={9} width={28} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', fontSize: '11px' }}
-                    />
+                    <YAxis stroke="#64748b" fontSize={9} width={26} />
+                    <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', fontSize: '11px' }} />
                     <Bar dataKey="energy" fill="#38bdf8" isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Middle Column: Ranked Components List */}
-        <div className="flex flex-col gap-2.5 lg:col-span-5 xl:col-span-3">
-          <div
-            data-testid="ranked-components-list"
-            className="uk-panel p-3"
-          >
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                Components (worst first)
-              </h2>
-              <span className="text-[10px] text-slate-400">Click row</span>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {rankedParts.map((p) => {
-                const isFocused = activePart?.part_id === p.part_id
-                const src = p.data_source_label || p.data_source
-                return (
-                  <button
-                    key={p.part_id}
-                    type="button"
-                    data-testid={`component-row-${p.part_id}`}
-                    onClick={() => handleManualPartSelect(p.part_id)}
-                    className={`flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition ${
-                      isFocused
-                        ? 'border-sky-400 bg-sky-500/15 text-slate-100'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: p.namur_color }}
-                      />
-                      <span className="truncate text-[11px] font-medium">{p.label}</span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <DataSourceBadge source={src} />
-                      <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px]">
-                        {p.namur_code} · {p.risk_ema.toFixed(0)}
-                      </span>
-                    </div>
-                  </button>
-                )
-              })}
+            <div>
+              <h3 className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                Live Risk Trend — {activePart?.label ?? 'Part'}
+              </h3>
+              <p className="mb-1 text-[10px] text-slate-400">
+                0–100 severity index (not probability)
+              </p>
+              <div className="h-20 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={history}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="t" hide />
+                    <YAxis domain={[0, 100]} stroke="#64748b" fontSize={9} width={26} />
+                    <Line type="monotone" dataKey="risk" stroke={activePart?.namur_color || '#38bdf8'} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
-
-          <div className="uk-panel p-3 text-[11px] text-slate-400 flex flex-col gap-1">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-300">
-              NAMUR NE 107 Legend
-            </div>
-            <div className="grid grid-cols-2 gap-1 text-[10px]">
-              <span><span className="text-emerald-400 font-bold">N</span> Normal (&lt;35)</span>
-              <span><span className="text-yellow-400 font-bold">M</span> Maint. Req (35–55)</span>
-              <span><span className="text-orange-400 font-bold">O</span> Out of Spec (55–80)</span>
-              <span><span className="text-red-400 font-bold">F</span> Failure (&ge;80)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Focused Component Cards */}
-        <div className="lg:col-span-12 xl:col-span-4">
-          <PartInspectorPanel
-            part={activePart}
-            dataSource={machineDataSource}
-            baselineCoverage={machine.baseline_coverage}
-            riskHistory={history}
-          />
         </div>
       </div>
     </div>
