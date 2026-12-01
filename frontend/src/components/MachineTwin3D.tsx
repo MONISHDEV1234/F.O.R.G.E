@@ -264,6 +264,10 @@ function SpindleAssembly({
           metalness={0.65}
         />
       </mesh>
+      {/* Z-axis saddle carriage bolting spindle onto column guideways */}
+      <RoundedBox position={[0, 0.08, -0.17]} args={[0.36, 0.34, 0.22]} radius={0.02} smoothness={2} castShadow receiveShadow>
+        <meshStandardMaterial color="#334155" roughness={0.48} metalness={0.55} />
+      </RoundedBox>
       <group ref={shaftRef}>
         <mesh position={[0, -0.24, 0]} castShadow>
           <cylinderGeometry args={[0.07, 0.07, 0.08, 18]} />
@@ -591,6 +595,16 @@ function DriveMotorAssembly({
       <mesh position={[0, 0.21, 0]} castShadow>
         <cylinderGeometry args={[0.15, 0.16, 0.06, 20]} />
         <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.5} />
+      </mesh>
+      {/* Lower mounting flange & bracket bolting motor to machine column */}
+      <mesh position={[0.21, -0.18, -0.02]} castShadow receiveShadow>
+        <boxGeometry args={[0.42, 0.07, 0.24]} />
+        <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.4} />
+      </mesh>
+      {/* Belt-drive guard connecting motor pulley to spindle head casting */}
+      <mesh position={[0.24, 0.34, 0.08]} rotation={[0, -0.25, 0.38]} castShadow>
+        <boxGeometry args={[0.56, 0.09, 0.18]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.45} />
       </mesh>
       <group ref={fanRef} position={[0, 0.245, 0]}>
         {[0, 1, 2].map((b) => (
@@ -948,6 +962,11 @@ export function MachineTwin3D({
             <meshStandardMaterial color="#94a3b8" metalness={0.88} roughness={0.2} />
           </mesh>
         ))}
+        {/* Armored cable tray connecting electrical cabinet to column */}
+        <mesh position={[0.42, 0.8, -0.22]} rotation={[0, 0, 0.22]} castShadow>
+          <boxGeometry args={[0.42, 0.06, 0.08]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.65} roughness={0.4} />
+        </mesh>
         <pointLight position={[0, 0.82, 0.28]} intensity={0.85} distance={2.2} color="#e0f2fe" />
 
         <HousingEnclosure transparent={isTransparent} />
