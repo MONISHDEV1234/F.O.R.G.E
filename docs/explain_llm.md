@@ -38,11 +38,23 @@ python -m data_tools.train_explain_lora --base-model-path /local/path/to/model -
 
 The training script uses `local_files_only=True` and exits if the model path is missing, so it cannot download weights. It exports a PEFT LoRA adapter, tokenizer, training manifest, and a `Modelfile.template` that must be filled with the matching base GGUF before Ollama import. The actual base-model choice and any weight download remain pending user selection and approval.
 
+### Base-model candidates (no selection or download yet)
+
+The listed disk sizes are the current Ollama Q4_K_M quantized artifacts. RAM figures are rough inference estimates for short context and include runtime overhead; actual use depends on context length and backend. LoRA fine-tuning generally needs a CUDA-capable GPU and substantially more memory than inference. Please choose one before we prepare model-specific training/export commands.
+
+| Candidate | License | Q4_K_M size | Approx. inference RAM |
+|---|---|---:|---:|
+| Qwen2.5 1.5B Instruct | Apache-2.0 | 986 MB | 2–3 GB |
+| Llama 3.2 1B Instruct | Meta Llama 3.2 Community License | 808 MB | 2–3 GB |
+| Gemma 3 1B IT | Gemma Terms of Use | 806 MB | 2–3 GB |
+
+Sources: [Qwen2.5 1.5B model/license/size](https://ollama.com/library/qwen2.5:1.5b), [Llama 3.2 1B quantized tags](https://ollama.com/library/llama3.2/tags), [Gemma 3 1B model/license/size](https://ollama.com/library/gemma3:1b). These sizes and license labels were checked on 2026-12-01.
+
 ## Evaluation
 
 ```bash
-backend/venv/bin/python -m data_tools.make_explain_eval_cases --out artifacts/explain/eval_cases.jsonl
-FORGE_EXPLAIN_PROVIDER=ollama backend/venv/bin/python -m data_tools.eval_explain --cases artifacts/explain/eval_cases.jsonl --base-model BASE_MODEL_ALREADY_INSTALLED --finetuned-model FINETUNED_MODEL_ALREADY_INSTALLED --report docs/explain_eval_report.json --manual-review docs/explain_manual_review.md
+python -m data_tools.make_explain_eval_cases --raw-dir data/raw/hust --out artifacts/explain/eval_cases.jsonl
+FORGE_EXPLAIN_PROVIDER=ollama python -m data_tools.eval_explain --cases artifacts/explain/eval_cases.jsonl --base-model BASE_MODEL_ALREADY_INSTALLED --finetuned-model FINETUNED_MODEL_ALREADY_INSTALLED --report docs/explain_eval_report.json --manual-review docs/explain_manual_review.md
 ```
 
-The case builder produces at least 50 cases from the four HUST presets, picked HUST files, and explicitly labeled simulated faults for other CNC parts. The evaluator compares base model, fine-tuned model, and template-only validity, validator acceptance, fallback rate, unsupported-claim audit, and CPU latency; it saves a 20-output manual-review sample. These commands have not been run against any model because no model weights were selected or downloaded. Synthetic evaluation cases are not evidence of real-machine explanation quality.
+The case builder produces 56 cases by default: four HUST demo presets, twelve picked real HUST files, and forty explicitly labeled simulated scenarios on other parts. It derives HUST evidence from raw windows and the existing 19-feature Isolation Forest. The evaluator compares base model, fine-tuned model, and template-only JSON validity, validator acceptance, fallback rate, unsupported-claim audit, and CPU latency; it saves a 20-output manual-review sample. These commands have not been run against any model because no model weights were selected or downloaded. Synthetic evaluation cases are not evidence of real-machine explanation quality.
