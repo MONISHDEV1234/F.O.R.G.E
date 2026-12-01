@@ -81,9 +81,9 @@ export default function App() {
           </div>
         )}
 
-        <header className="border-b border-sky-950/80 bg-[#050811]/95 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <span className="font-bold tracking-widest text-sky-400 text-lg">
+        <header className="border-b border-sky-950/80 bg-[#050811]/95 px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-5">
+            <span className="font-bold tracking-widest text-sky-400 text-base">
               F.O.R.G.E.
             </span>
             <nav className="flex items-center gap-1">
@@ -101,7 +101,7 @@ export default function App() {
           <HealthBanner />
         </header>
 
-        <main className="flex-1 p-6">
+        <main className="flex-1 px-4 py-2.5">
           <Routes>
             <Route path="/" element={<Navigate to="/fleet" replace />} />
             <Route path="/fleet" element={<FleetPage />} />

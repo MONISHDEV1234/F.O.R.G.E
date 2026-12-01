@@ -762,7 +762,7 @@ export function MachineTwin3D({
   return (
     <div
       data-testid="twin-canvas-container"
-      className="relative h-[480px] w-full overflow-hidden rounded-lg border border-sky-500/30 bg-[#020408] shadow-[0_0_25px_rgba(14,165,233,0.12)]"
+      className="relative h-[380px] xl:h-[415px] w-full overflow-hidden rounded-lg border border-sky-500/30 bg-[#020408] shadow-[0_0_25px_rgba(14,165,233,0.12)]"
     >
       <div className="pointer-events-none absolute top-0 left-0 z-10 h-3.5 w-3.5 border-t-2 border-l-2 border-sky-400/70" />
       <div className="pointer-events-none absolute top-0 right-0 z-10 h-3.5 w-3.5 border-t-2 border-r-2 border-sky-400/70" />

@@ -323,9 +323,9 @@ export function MachineTwinPage() {
   const headline = buildStatusHeadline(machine.parts, machine.baseline_state)
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2.5">
       {/* Status Headline + Small Machine Summary Strip */}
-      <div className="uk-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div className="uk-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <NamurBadge code={machine.namur_code} label={machine.namur_label} />
@@ -490,7 +490,7 @@ export function MachineTwinPage() {
       )}
 
       {/* Scenario Selector + Demo Mode */}
-      <div className="uk-panel flex flex-col gap-2 px-4 py-3">
+      <div className="uk-panel flex flex-col gap-1 px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <label className="flex items-center gap-2 text-xs font-medium text-slate-300">
@@ -598,9 +598,9 @@ export function MachineTwinPage() {
         </div>
       </div>
 
-      {/* Main Grid: 3D Twin + Ranked Components + Per-Component Cards */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="flex flex-col gap-4 lg:col-span-7">
+      {/* Main Single-Page 3-Column Bento Grid */}
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
+        <div className="flex flex-col gap-2.5 lg:col-span-7 xl:col-span-5">
           <MachineTwin3D
             machineId={machine.machine_id}
             parts={machine.parts}
@@ -616,23 +616,23 @@ export function MachineTwinPage() {
           {/* Live Vibration Waveform & FFT Spectrum */}
           <div
             data-testid="hust-evidence-panel"
-            className="uk-panel grid grid-cols-1 gap-3 p-4 md:grid-cols-2"
+            className="uk-panel grid grid-cols-1 gap-2.5 p-3 md:grid-cols-2"
           >
             <div>
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <h3 className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 Vibration waveform (replayed real data)
               </h3>
-              <p className="mb-2 text-[11px] text-slate-400">
+              <p className="mb-1 text-[10px] text-slate-400">
                 {replayMeta && replayMeta.waveform.length > 0
                   ? `Recorded vibration excerpt from ${replayMeta.file}, window ${replayMeta.waveform_window_idx ?? 0} (1,024 samples @ ${replayMeta.fs_label ?? '51.2 kHz'})`
-                  : 'Select Bearing wear (HUST) or Unbalance/Misalignment (MaFaulDa) to view recorded waveform'}
+                  : 'Select Bearing wear (HUST) or Unbalance/Misalignment (MaFaulDa) to view waveform'}
               </p>
-              <div className="h-32 w-full">
+              <div className="h-24 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={replayMeta?.waveform ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="i" hide />
-                    <YAxis stroke="#64748b" fontSize={10} />
+                    <YAxis stroke="#64748b" fontSize={9} width={28} />
                     <Line
                       type="monotone"
                       dataKey="v"
@@ -647,24 +647,24 @@ export function MachineTwinPage() {
             </div>
 
             <div>
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <h3 className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 Computed features per window
               </h3>
-              <p className="mb-2 text-[11px] text-slate-400">
+              <p className="mb-1 text-[10px] text-slate-400">
                 {replayMeta && replayMeta.fft_bands.length > 0
                   ? `Window ${replayMeta.window_idx ?? 0} · 5 FFT bands up to ${replayMeta.nyquist_label ?? '25.6 kHz'} Nyquist`
                   : '5 FFT bands up to Nyquist'}
               </p>
-              <div className="h-32 w-full">
+              <div className="h-24 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={replayMeta?.fft_bands ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="band" stroke="#64748b" fontSize={10} />
-                    <YAxis stroke="#64748b" fontSize={10} />
+                    <XAxis dataKey="band" stroke="#64748b" fontSize={9} />
+                    <YAxis stroke="#64748b" fontSize={9} width={28} />
                     <Tooltip
                       contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', fontSize: '11px' }}
                     />
-                    <Bar dataKey="energy" fill="#a855f7" isAnimationActive={false} />
+                    <Bar dataKey="energy" fill="#38bdf8" isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -672,18 +672,17 @@ export function MachineTwinPage() {
           </div>
         </div>
 
-        {/* Right column: Ranked Components List + Focused Component Cards */}
-        <div className="flex flex-col gap-4 lg:col-span-5">
-          {/* Ranked Components List (worst first) */}
+        {/* Middle Column: Ranked Components List */}
+        <div className="flex flex-col gap-2.5 lg:col-span-5 xl:col-span-3">
           <div
             data-testid="ranked-components-list"
             className="uk-panel p-3"
           >
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 Components (worst first)
               </h2>
-              <span className="text-[11px] text-slate-400">Click row to focus</span>
+              <span className="text-[10px] text-slate-400">Click row</span>
             </div>
             <div className="flex flex-col gap-1.5">
               {rankedParts.map((p) => {
@@ -695,22 +694,22 @@ export function MachineTwinPage() {
                     type="button"
                     data-testid={`component-row-${p.part_id}`}
                     onClick={() => handleManualPartSelect(p.part_id)}
-                    className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition ${
+                    className={`flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition ${
                       isFocused
-                        ? 'border-cyan-400 bg-cyan-500/10 text-slate-100'
+                        ? 'border-sky-400 bg-sky-500/15 text-slate-100'
                         : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: p.namur_color }}
                       />
-                      <span className="truncate font-medium">{p.label}</span>
+                      <span className="truncate text-[11px] font-medium">{p.label}</span>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <DataSourceBadge source={src} />
-                      <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px]">
+                      <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px]">
                         {p.namur_code} · {p.risk_ema.toFixed(0)}
                       </span>
                     </div>
@@ -720,6 +719,21 @@ export function MachineTwinPage() {
             </div>
           </div>
 
+          <div className="uk-panel p-3 text-[11px] text-slate-400 flex flex-col gap-1">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+              NAMUR NE 107 Legend
+            </div>
+            <div className="grid grid-cols-2 gap-1 text-[10px]">
+              <span><span className="text-emerald-400 font-bold">N</span> Normal (&lt;35)</span>
+              <span><span className="text-yellow-400 font-bold">M</span> Maint. Req (35–55)</span>
+              <span><span className="text-orange-400 font-bold">O</span> Out of Spec (55–80)</span>
+              <span><span className="text-red-400 font-bold">F</span> Failure (&ge;80)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Focused Component Cards */}
+        <div className="lg:col-span-12 xl:col-span-4">
           <PartInspectorPanel
             part={activePart}
             dataSource={machineDataSource}
