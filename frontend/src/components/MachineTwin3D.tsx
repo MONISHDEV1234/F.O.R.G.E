@@ -4,9 +4,19 @@ import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedB
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import type { DataSourceKind, PartHealth } from '../types/forge'
+import { useForgeStore } from '../store/useForgeStore'
 
 const DEFAULT_CAM_POS = new THREE.Vector3(2.1, 1.55, 2.35)
 const DEFAULT_CAM_LOOK = new THREE.Vector3(0, 0.45, 0)
+
+const SHORT_LABELS: Record<string, string> = {
+  spindle: 'Spindle',
+  drive_motor: 'Motor',
+  ball_screw: 'Ball Screw',
+  coolant: 'Coolant',
+  tool_holder: 'Tool',
+  electrical_cabinet: 'Cabinet',
+}
 
 const PART_ANCHORS: Record<string, [number, number, number]> = {
   spindle: [0, 0.85, 0.18],
@@ -194,6 +204,7 @@ function SpindleAssembly({
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
   const shaftRef = useRef<THREE.Group>(null)
+  const headRef = useRef<THREE.Group>(null)
 
   const housingGeo = useLatheProfile([
     [0.08, -0.22],
@@ -206,14 +217,26 @@ function SpindleAssembly({
     [0.0, 0.28],
   ])
 
-  useFrame((_, delta) => {
-    if (!shaftRef.current) return
-    const speed = part.namur_code === 'F' ? 4.0 : part.namur_code === 'O' ? 7.0 : 11.0
-    shaftRef.current.rotation.y += delta * speed
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
+    if (shaftRef.current) {
+      const speed = part.namur_code === 'F' ? 6.0 : part.namur_code === 'O' ? 9.0 : 14.0
+      shaftRef.current.rotation.y += delta * speed
+    }
+    if (headRef.current) {
+      const plunge = -0.02 + Math.sin(t * 1.1) * 0.018
+      const jitter =
+        part.namur_code === 'F' || part.namur_code === 'O'
+          ? Math.sin(t * 48.0) * 0.005
+          : 0
+      headRef.current.position.y = 0.78 + plunge
+      headRef.current.position.x = jitter
+    }
   })
 
   return (
     <group
+      ref={headRef}
       name={part.mesh}
       position={[0, 0.78, 0.15]}
       onClick={(e) => {
@@ -242,6 +265,10 @@ function SpindleAssembly({
           metalness={0.65}
         />
       </mesh>
+      {/* Z-axis saddle carriage bolting spindle onto column guideways */}
+      <RoundedBox position={[0, 0.08, -0.17]} args={[0.36, 0.34, 0.22]} radius={0.02} smoothness={2} castShadow receiveShadow>
+        <meshStandardMaterial color="#334155" roughness={0.48} metalness={0.55} />
+      </RoundedBox>
       <group ref={shaftRef}>
         <mesh position={[0, -0.24, 0]} castShadow>
           <cylinderGeometry args={[0.07, 0.07, 0.08, 18]} />
@@ -272,6 +299,7 @@ function ToolHolderAssembly({
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
   const spinRef = useRef<THREE.Group>(null)
+  const holderGroupRef = useRef<THREE.Group>(null)
 
   const holderGeo = useLatheProfile([
     [0.028, -0.06],
@@ -283,12 +311,23 @@ function ToolHolderAssembly({
     [0.0, 0.12],
   ])
 
-  useFrame((_, delta) => {
-    if (spinRef.current) spinRef.current.rotation.y += delta * 11.0
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
+    if (spinRef.current) spinRef.current.rotation.y += delta * 15.0
+    if (holderGroupRef.current) {
+      const plunge = -0.02 + Math.sin(t * 1.1) * 0.018
+      const chatter =
+        part.namur_code === 'F' || part.namur_code === 'O'
+          ? Math.sin(t * 52.0) * 0.004
+          : 0
+      holderGroupRef.current.position.y = 0.42 + plunge
+      holderGroupRef.current.position.x = chatter
+    }
   })
 
   return (
     <group
+      ref={holderGroupRef}
       name={part.mesh}
       position={[0, 0.42, 0.15]}
       onClick={(e) => {
@@ -358,6 +397,7 @@ function BallScrewAndTableAssembly({
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
   const tableRef = useRef<THREE.Group>(null)
+  const screwRef = useRef<THREE.Mesh>(null)
 
   const threadGeo = useMemo(() => new THREE.TorusGeometry(0.032, 0.008, 8, 16), [])
   const steelMat = useMemo(
@@ -373,9 +413,14 @@ function BallScrewAndTableAssembly({
     [],
   )
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
     if (tableRef.current) {
-      tableRef.current.position.x = Math.sin(clock.getElapsedTime() * 0.5) * 0.14
+      tableRef.current.position.x = Math.sin(t * 0.85) * 0.15
+      tableRef.current.position.z = 0.15 + Math.cos(t * 0.425) * 0.025
+    }
+    if (screwRef.current) {
+      screwRef.current.rotation.y += Math.cos(t * 0.85) * delta * 8.0
     }
   })
 
@@ -407,10 +452,12 @@ function BallScrewAndTableAssembly({
         </mesh>
       ))}
       {/* Ball screw shaft + instanced threads + bearing blocks */}
-      <mesh position={[0, 0.03, 0.15]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.024, 0.024, 1.04, 14]} />
-        <meshStandardMaterial color="#cbd5e1" metalness={0.88} roughness={0.2} />
-      </mesh>
+      <group position={[0, 0.03, 0.15]} rotation={[0, 0, Math.PI / 2]}>
+        <mesh ref={screwRef} castShadow>
+          <cylinderGeometry args={[0.024, 0.024, 1.04, 14]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.88} roughness={0.2} />
+        </mesh>
+      </group>
       <InstancedDetails count={24} geometry={threadGeo} material={steelMat} transforms={threadTransforms} />
       {[-0.54, 0.54].map((xPos, i) => (
         <mesh key={i} position={[xPos, 0.035, 0.15]} castShadow>
@@ -437,14 +484,28 @@ function BallScrewAndTableAssembly({
             <meshStandardMaterial color="#0f172a" roughness={0.8} />
           </mesh>
         ))}
-        {/* Vise + machined block */}
-        <mesh position={[0, 0.07, 0]} castShadow>
-          <boxGeometry args={[0.24, 0.06, 0.2]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.4} />
+        {/* Vise jaws + aluminum billet + milled pocket */}
+        <mesh position={[0, 0.06, 0]} castShadow>
+          <boxGeometry args={[0.26, 0.045, 0.22]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.4} />
         </mesh>
-        <mesh position={[0, 0.115, 0]} castShadow>
-          <boxGeometry args={[0.14, 0.04, 0.12]} />
-          <meshStandardMaterial color="#e2e8f0" metalness={0.85} roughness={0.22} />
+        <mesh position={[0, 0.095, -0.08]} castShadow>
+          <boxGeometry args={[0.22, 0.035, 0.035]} />
+          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+        </mesh>
+        <mesh position={[0, 0.095, 0.08]} castShadow>
+          <boxGeometry args={[0.22, 0.035, 0.035]} />
+          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+        </mesh>
+        {/* Brushed aluminum workpiece billet */}
+        <mesh position={[0, 0.108, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.18, 0.045, 0.12]} />
+          <meshStandardMaterial color="#e2e8f0" metalness={0.88} roughness={0.22} />
+        </mesh>
+        {/* Machined pocket recess */}
+        <mesh position={[0, 0.131, 0]}>
+          <boxGeometry args={[0.13, 0.004, 0.075]} />
+          <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.35} />
         </mesh>
       </group>
 
@@ -471,6 +532,8 @@ function DriveMotorAssembly({
 }) {
   const [hovered, setHovered] = useState(false)
   const { matRef, color } = usePartEmissive(part, selected, hovered)
+  const fanRef = useRef<THREE.Group>(null)
+  const motorGroupRef = useRef<THREE.Group>(null)
 
   const finGeo = useMemo(() => new THREE.CylinderGeometry(0.185, 0.185, 0.012, 20), [])
   const finMat = useMemo(
@@ -482,8 +545,23 @@ function DriveMotorAssembly({
     [],
   )
 
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime()
+    if (fanRef.current) {
+      fanRef.current.rotation.y += delta * 14.0
+    }
+    if (motorGroupRef.current) {
+      const wobble =
+        part.namur_code === 'F' || part.namur_code === 'O'
+          ? Math.sin(t * 42.0) * 0.005
+          : 0
+      motorGroupRef.current.position.x = -0.58 + wobble
+    }
+  })
+
   return (
     <group
+      ref={motorGroupRef}
       name={part.mesh}
       position={[-0.58, 0.56, -0.22]}
       onClick={(e) => {
@@ -514,11 +592,29 @@ function DriveMotorAssembly({
         />
       </mesh>
       <InstancedDetails count={12} geometry={finGeo} material={finMat} transforms={finTransforms} />
-      {/* Top fan end-cap */}
+      {/* Top fan end-cap + spinning cooling rotor */}
       <mesh position={[0, 0.21, 0]} castShadow>
         <cylinderGeometry args={[0.15, 0.16, 0.06, 20]} />
         <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.5} />
       </mesh>
+      {/* Lower mounting flange & bracket bolting motor to machine column */}
+      <mesh position={[0.21, -0.18, -0.02]} castShadow receiveShadow>
+        <boxGeometry args={[0.42, 0.07, 0.24]} />
+        <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.4} />
+      </mesh>
+      {/* Belt-drive guard connecting motor pulley to spindle head casting */}
+      <mesh position={[0.24, 0.34, 0.08]} rotation={[0, -0.25, 0.38]} castShadow>
+        <boxGeometry args={[0.56, 0.09, 0.18]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.45} />
+      </mesh>
+      <group ref={fanRef} position={[0, 0.245, 0]}>
+        {[0, 1, 2].map((b) => (
+          <mesh key={b} rotation={[0, (b * Math.PI) / 3, 0]}>
+            <boxGeometry args={[0.24, 0.01, 0.025]} />
+            <meshStandardMaterial color="#38bdf8" metalness={0.7} roughness={0.25} />
+          </mesh>
+        ))}
+      </group>
       {selected && (
         <mesh raycast={() => null}>
           <cylinderGeometry args={[0.21, 0.21, 0.48, 16]} />
@@ -608,11 +704,13 @@ function CoolantAssembly({
 
 function CabinetAssembly({
   part,
+  worstNamur,
   selected,
   onSelect,
   onHover,
 }: {
   part: PartHealth
+  worstNamur: string
   selected: boolean
   onSelect: (id: string) => void
   onHover: (p: PartHealth | null) => void
@@ -664,7 +762,7 @@ function CabinetAssembly({
       </mesh>
       {/* Instanced vents */}
       <InstancedDetails count={8} geometry={ventGeo} material={ventMat} transforms={ventTransforms} />
-      {/* Emissive indicator lights */}
+      {/* Emissive indicator lights + E-stop */}
       {[
         [-0.1, 0.34, '#22c55e'],
         [-0.03, 0.34, '#eab308'],
@@ -673,6 +771,31 @@ function CabinetAssembly({
         <mesh key={idx} position={[x as number, y as number, 0.228]}>
           <sphereGeometry args={[0.016, 10, 10]} />
           <meshStandardMaterial color={c as string} emissive={c as string} emissiveIntensity={1.6} />
+        </mesh>
+      ))}
+      {/* Red E-stop mushroom button */}
+      <mesh position={[0.12, 0.34, 0.235]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.022, 0.018, 0.02, 12]} />
+        <meshStandardMaterial color="#dc2626" roughness={0.35} />
+      </mesh>
+      {/* 3-Tier Industrial Stack Light on cabinet roof */}
+      <mesh position={[0, 0.48, 0]}>
+        <cylinderGeometry args={[0.012, 0.012, 0.12, 10]} />
+        <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.25} />
+      </mesh>
+      {[
+        { y: 0.56, col: '#22c55e', active: worstNamur === 'N' },
+        { y: 0.61, col: '#eab308', active: worstNamur === 'M' },
+        { y: 0.66, col: '#ef4444', active: worstNamur === 'O' || worstNamur === 'F' },
+      ].map((tier, idx) => (
+        <mesh key={idx} position={[0, tier.y, 0]}>
+          <cylinderGeometry args={[0.032, 0.032, 0.045, 14]} />
+          <meshStandardMaterial
+            color={tier.active ? tier.col : '#1e293b'}
+            emissive={tier.active ? tier.col : '#000000'}
+            emissiveIntensity={tier.active ? 2.2 : 0}
+            roughness={0.25}
+          />
         </mesh>
       ))}
       {selected && (
@@ -723,6 +846,39 @@ function HousingEnclosure({ transparent }: { transparent: boolean }) {
   )
 }
 
+/** Dynamic coolant spray stream at the tool-workpiece contact zone (shuts off on coolant fault). */
+function MachiningEffects({ parts }: { parts: PartHealth[] }) {
+  const coolantJetRef = useRef<THREE.Mesh>(null)
+  const coolantPart = parts.find((p) => p.part_id === 'coolant')
+  const coolantHealthy = coolantPart ? coolantPart.namur_code !== 'O' && coolantPart.namur_code !== 'F' : true
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
+    if (coolantJetRef.current) {
+      coolantJetRef.current.visible = coolantHealthy
+      if (coolantHealthy) {
+        const mat = coolantJetRef.current.material as THREE.MeshBasicMaterial
+        mat.opacity = 0.28 + 0.12 * Math.sin(t * 14.0)
+      }
+    }
+  })
+
+  return (
+    <group>
+      {/* Coolant stream from nozzle (-0.12, 0.41, 0.16) to cut (0, 0.27, 0.15) */}
+      <mesh
+        ref={coolantJetRef}
+        position={[-0.06, 0.34, 0.155]}
+        rotation={[0, 0, -0.72]}
+        raycast={() => null}
+      >
+        <cylinderGeometry args={[0.006, 0.022, 0.19, 8]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+    </group>
+  )
+}
+
 export function MachineTwin3D({
   machineId,
   parts,
@@ -747,6 +903,8 @@ export function MachineTwin3D({
   const [interiorOpen, setInteriorOpen] = useState(false)
   const [hoveredPart, setHoveredPart] = useState<PartHealth | null>(null)
   const [resetTick, setResetTick] = useState(0)
+  const lowGraphics = useForgeStore((s) => s.lowGraphics)
+  const setLowGraphics = useForgeStore((s) => s.setLowGraphics)
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const flyingRef = useRef(false)
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({})
@@ -762,10 +920,15 @@ export function MachineTwin3D({
   return (
     <div
       data-testid="twin-canvas-container"
-      className="relative h-[480px] w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950"
+      className="relative h-[375px] xl:h-[400px] w-full overflow-hidden rounded-lg border border-sky-500/30 bg-[#020408] shadow-[0_0_25px_rgba(14,165,233,0.12)]"
     >
+      <div className="pointer-events-none absolute top-0 left-0 z-10 h-3.5 w-3.5 border-t-2 border-l-2 border-sky-400/70" />
+      <div className="pointer-events-none absolute top-0 right-0 z-10 h-3.5 w-3.5 border-t-2 border-r-2 border-sky-400/70" />
+      <div className="pointer-events-none absolute bottom-0 left-0 z-10 h-3.5 w-3.5 border-b-2 border-l-2 border-sky-400/70" />
+      <div className="pointer-events-none absolute bottom-0 right-0 z-10 h-3.5 w-3.5 border-b-2 border-r-2 border-sky-400/70" />
       <Canvas
-        shadows
+        shadows={!lowGraphics}
+        dpr={lowGraphics ? 1 : [1, 2]}
         camera={{ position: [2.1, 1.55, 2.35], fov: 42 }}
         onPointerMissed={() => {
           setInteriorOpen(false)
@@ -774,16 +937,16 @@ export function MachineTwin3D({
         }}
         onClick={() => setInteriorOpen(true)}
       >
-        <color attach="background" args={['#020617']} />
+        <color attach="background" args={['#020408']} />
         <ambientLight intensity={0.45} />
-        <directionalLight position={[3.5, 5.5, 3.5]} intensity={1.1} castShadow shadow-mapSize={[1024, 1024]} />
-        <hemisphereLight args={['#94a3b8', '#0f172a', 0.35]} />
+        <directionalLight position={[3.5, 5.5, 3.5]} intensity={1.15} color="#e0f2fe" castShadow shadow-mapSize={[1024, 1024]} />
+        <hemisphereLight args={['#38bdf8', '#020408', 0.35]} />
 
         {/* Offline procedural environment map (zero remote HDR fetches) */}
         <Environment resolution={128}>
-          <Lightformer intensity={1.8} position={[0, 4, 2]} scale={[6, 2, 1]} color="#e2e8f0" />
-          <Lightformer intensity={1.0} position={[-4, 2, -2]} scale={[4, 3, 1]} color="#38bdf8" />
-          <Lightformer intensity={0.8} position={[4, 1, -2]} scale={[4, 3, 1]} color="#f8fafc" />
+          <Lightformer intensity={1.8} position={[0, 4, 2]} scale={[6, 2, 1]} color="#e0f2fe" />
+          <Lightformer intensity={1.4} position={[-4, 2, -2]} scale={[4, 3, 1]} color="#0ea5e9" />
+          <Lightformer intensity={1.2} position={[4, 1.5, -2]} scale={[4, 3, 1]} color="#3b82f6" />
         </Environment>
 
         {/* Cast VMC base, column & head casting (chamfered RoundedBox) */}
@@ -796,8 +959,22 @@ export function MachineTwin3D({
         <RoundedBox position={[0, 1.04, -0.02]} args={[0.44, 0.24, 0.56]} radius={0.03} smoothness={3} castShadow receiveShadow>
           <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} />
         </RoundedBox>
+        {/* Z-axis column linear guideways + enclosure worklight */}
+        {[-0.13, 0.13].map((xPos, i) => (
+          <mesh key={i} position={[xPos, 0.68, -0.075]} castShadow>
+            <boxGeometry args={[0.032, 0.88, 0.028]} />
+            <meshStandardMaterial color="#94a3b8" metalness={0.88} roughness={0.2} />
+          </mesh>
+        ))}
+        {/* Armored cable tray connecting electrical cabinet to column */}
+        <mesh position={[0.42, 0.8, -0.22]} rotation={[0, 0, 0.22]} castShadow>
+          <boxGeometry args={[0.42, 0.06, 0.08]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.65} roughness={0.4} />
+        </mesh>
+        <pointLight position={[0, 0.82, 0.28]} intensity={0.85} distance={2.2} color="#e0f2fe" />
 
         <HousingEnclosure transparent={isTransparent} />
+        {!lowGraphics && <MachiningEffects parts={parts} />}
 
         {byId.spindle && (
           <SpindleAssembly
@@ -842,6 +1019,15 @@ export function MachineTwin3D({
         {byId.electrical_cabinet && (
           <CabinetAssembly
             part={byId.electrical_cabinet}
+            worstNamur={
+              parts.some((p) => p.namur_code === 'F')
+                ? 'F'
+                : parts.some((p) => p.namur_code === 'O')
+                  ? 'O'
+                  : parts.some((p) => p.namur_code === 'M')
+                    ? 'M'
+                    : 'N'
+            }
             selected={selectedPartId === 'electrical_cabinet'}
             onSelect={select}
             onHover={setHoveredPart}
@@ -863,13 +1049,13 @@ export function MachineTwin3D({
           args={[10, 10]}
           cellSize={0.5}
           cellThickness={0.5}
-          cellColor="#1e293b"
+          cellColor="#0c2340"
           sectionSize={2}
           sectionThickness={1}
-          sectionColor="#334155"
+          sectionColor="#0284c7"
           fadeDistance={9}
         />
-        <ContactShadows position={[0, -0.108, 0]} opacity={0.5} scale={5} blur={2} />
+        {!lowGraphics && <ContactShadows position={[0, -0.108, 0]} opacity={0.5} scale={5} blur={2} />}
         <OrbitControls
           ref={controlsRef}
           makeDefault
@@ -904,15 +1090,15 @@ export function MachineTwin3D({
                 select(p.part_id)
               }}
               style={{ opacity: 0, left: 0, top: 0 }}
-              className={`pointer-events-auto absolute flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium shadow-md backdrop-blur-sm transition-colors ${
+              className={`pointer-events-auto absolute flex items-center gap-1 rounded-full border px-1.5 py-[1px] text-[9px] font-medium shadow-sm backdrop-blur-sm transition-colors ${
                 isSel
-                  ? 'border-cyan-400 bg-slate-950/95 text-cyan-100'
+                  ? 'border-sky-400 bg-slate-950/90 text-sky-100'
                   : isFaulty
-                    ? 'border-red-500/70 bg-slate-950/95 text-red-100'
-                    : 'border-slate-700/90 bg-slate-950/85 text-slate-200 hover:border-slate-500'
+                    ? 'border-red-500/80 bg-slate-950/90 text-red-100'
+                    : 'border-slate-700/70 bg-slate-950/70 text-slate-200 hover:border-slate-500'
               }`}
             >
-              <span className="relative flex h-2 w-2">
+              <span className="relative flex h-1.5 w-1.5">
                 {isFaulty && (
                   <span
                     className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
@@ -920,13 +1106,13 @@ export function MachineTwin3D({
                   />
                 )}
                 <span
-                  className="relative inline-flex h-2 w-2 rounded-full"
+                  className="relative inline-flex h-1.5 w-1.5 rounded-full"
                   style={{ backgroundColor: p.namur_color }}
                 />
               </span>
-              <span className="whitespace-nowrap">{p.label}</span>
-              <span className="font-mono text-[10px] text-slate-300">
-                {p.namur_code} · {p.risk_ema.toFixed(0)}
+              <span className="whitespace-nowrap">{SHORT_LABELS[p.part_id] ?? p.label}</span>
+              <span className="font-mono text-[9px] text-slate-300">
+                {p.namur_code}·{p.risk_ema.toFixed(0)}
               </span>
             </button>
           )
@@ -940,7 +1126,7 @@ export function MachineTwin3D({
             {activePreset ? `Scenario: ${activePreset}` : 'Live Telemetry'}
           </span>
           <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-cyan-300">
-            {dataSource === 'replay' ? 'real replay' : dataSource}
+            {dataSource === 'replay' ? 'real replay' : dataSource === 'simulated' ? 'SIMULATED' : dataSource}
           </span>
         </div>
       </div>
@@ -957,6 +1143,18 @@ export function MachineTwin3D({
       </div>
 
       <div className="absolute top-3 right-3 flex items-center gap-1.5">
+        <button
+          type="button"
+          data-testid="low-graphics-toggle"
+          onClick={() => setLowGraphics(!lowGraphics)}
+          className={`rounded border px-2 py-1 text-[11px] font-medium transition ${
+            lowGraphics
+              ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+              : 'border-slate-700 bg-slate-900/90 text-slate-300 hover:border-sky-400'
+          }`}
+        >
+          Low graphics: {lowGraphics ? 'ON' : 'OFF'}
+        </button>
         {onToggleAutoFocus && (
           <button
             type="button"

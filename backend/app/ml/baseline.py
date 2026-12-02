@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -559,12 +560,27 @@ class MachineBaselineEngine:
         key = json.dumps(diagnosis, sort_keys=True, default=str)
 
         if key != rt.explanation_cache_key or rt.explanation_cache is None:
-            try:
-                output = generate_explanation(evidence, template_text=template)
-                rt.explanation_cache = {"text": output.text, "source": output.source}
-            except Exception:
-                rt.explanation_cache = {"text": template, "source": "template"}
+            rt.explanation_cache = {"text": template, "source": "template"}
             rt.explanation_cache_key = key
+            if generate_explanation is not None and os.getenv("FORGE_EXPLAIN_LLM", "0").strip() == "1":
+                _sem = getattr(self, "_explain_sem", None)
+                if _sem is None:
+                    _sem = threading.Semaphore(2)
+                    self._explain_sem = _sem
+
+                def _bg_explain(ev=evidence, tmpl=template, k=key, runtime=rt) -> None:
+                    if not _sem.acquire(blocking=False):
+                        return
+                    try:
+                        out = generate_explanation(ev, template_text=tmpl)
+                        if runtime.explanation_cache_key == k and out.source != "template":
+                            runtime.explanation_cache = {"text": out.text, "source": out.source}
+                    except Exception:
+                        pass
+                    finally:
+                        _sem.release()
+
+                threading.Thread(target=_bg_explain, daemon=True, name="bg-explain").start()
 
         return dict(rt.explanation_cache)
 

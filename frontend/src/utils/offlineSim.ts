@@ -1,13 +1,13 @@
 import type { MachineSummary, NamurCode, PartHealth, ScenarioDef } from '../types/forge'
 
 export const OFFLINE_SCENARIOS: ScenarioDef[] = [
-  { id: 'healthy', label: 'Healthy (Baseline)', target_part: null, data_source: 'real replay' },
-  { id: 'inner', label: 'Bearing wear (inner)', target_part: 'spindle', data_source: 'real replay' },
-  { id: 'outer', label: 'Bearing wear (outer)', target_part: 'spindle', data_source: 'real replay' },
-  { id: 'ball', label: 'Bearing wear (ball)', target_part: 'spindle', data_source: 'real replay' },
-  { id: 'unbalance', label: 'Unbalance', target_part: 'drive_motor', data_source: 'real replay' },
-  { id: 'misalignment', label: 'Misalignment', target_part: 'drive_motor', data_source: 'real replay' },
-  { id: 'tool_wear', label: 'Tool wear (AI4I 2020)', target_part: 'tool_holder', data_source: 'published synthetic' },
+  { id: 'healthy', label: 'Healthy (Baseline)', target_part: null, data_source: 'simulated' },
+  { id: 'inner', label: 'Bearing wear (inner)', target_part: 'spindle', data_source: 'simulated' },
+  { id: 'outer', label: 'Bearing wear (outer)', target_part: 'spindle', data_source: 'simulated' },
+  { id: 'ball', label: 'Bearing wear (ball)', target_part: 'spindle', data_source: 'simulated' },
+  { id: 'unbalance', label: 'Unbalance', target_part: 'drive_motor', data_source: 'simulated' },
+  { id: 'misalignment', label: 'Misalignment', target_part: 'drive_motor', data_source: 'simulated' },
+  { id: 'tool_wear', label: 'Tool wear (AI4I 2020)', target_part: 'tool_holder', data_source: 'simulated' },
   { id: 'overheating', label: 'Overheating', target_part: 'electrical_cabinet', data_source: 'simulated' },
   { id: 'electrical_overload', label: 'Electrical overload', target_part: 'electrical_cabinet', data_source: 'simulated' },
   { id: 'coolant_loss', label: 'Coolant loss', target_part: 'coolant', data_source: 'simulated' },
@@ -118,8 +118,8 @@ export function buildOfflineSnapshot(scenario: string, tick: number): MachineSum
       'spindle',
       'Spindle & Bearings',
       'spindle_group',
-      'replay',
-      'real replay',
+      'simulated',
+      'SIMULATED',
       { pos: [0.6, 0.9, 1.2], look: [0, 0.7, 0] },
       {
         env_band_2_300_800Hz: { val: spFault ? 0.048 : 0.008, mean: 0.008, std: 0.009 },
@@ -139,8 +139,8 @@ export function buildOfflineSnapshot(scenario: string, tick: number): MachineSum
       'drive_motor',
       'Drive Motor',
       'motor_group',
-      motorFault ? 'replay' : 'simulated',
-      motorFault ? 'real replay' : 'simulated',
+      'simulated',
+      'SIMULATED',
       { pos: [-0.8, 0.6, 1.0], look: [-0.4, 0.5, 0] },
       {
         motor_vib_rms: { val: motorFault ? 0.98 + wave * 0.05 : 0.25, mean: 0.25, std: 0.025 },
@@ -198,8 +198,8 @@ export function buildOfflineSnapshot(scenario: string, tick: number): MachineSum
       'tool_holder',
       'Tool & Holder',
       'tool_group',
-      toolFault ? 'published synthetic' : 'simulated',
-      toolFault ? 'published synthetic' : 'simulated',
+      'simulated',
+      'SIMULATED',
       { pos: [0.3, 0.1, 1.3], look: [0, 0.1, 0] },
       {
         cutting_force: { val: toolFault ? 540 : 320, mean: 320, std: 15 },

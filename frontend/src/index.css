@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --forge-bg: #0a0d12;
-  --forge-surface: #111820;
-  --forge-border: #1e2a38;
-  --forge-accent: #00d4ff;
+  --forge-bg: #03050a;
+  --forge-surface: #070b14;
+  --forge-border: #1e3a8a;
+  --forge-accent: #38bdf8;
   --forge-warning: #f59e0b;
   --forge-danger: #ef4444;
   --forge-ok: #22c55e;
@@ -12,6 +12,9 @@
 
 body {
   background-color: var(--forge-bg);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.12), transparent 55%),
+    linear-gradient(180deg, #03050a 0%, #050914 100%);
   color: #e2e8f0;
   font-family: 'Inter', system-ui, sans-serif;
   margin: 0;
@@ -20,4 +23,19 @@ body {
 
 #root {
   min-height: 100dvh;
+}
+
+.uk-panel {
+  background: rgba(7, 11, 20, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 0.5rem;
+  box-shadow: 0 0 20px rgba(14, 165, 233, 0.06), inset 0 1px 0 rgba(56, 189, 248, 0.08);
+}
+
+.uk-glow-red {
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.45);
+}
+
+.uk-glow-gold {
+  text-shadow: 0 0 10px rgba(245, 158, 11, 0.4);
 }

@@ -53,3 +53,6 @@ Thumbs.db
 .ruff_cache/
 htmlcov/
 .coverage
+llama.cpp/
+*.backup
+*.before_baseline_fix

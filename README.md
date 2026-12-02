@@ -1,8 +1,10 @@
 # F.O.R.G.E. v4.0 — Quickstart & Architecture
 
-Offline-first industrial machine-health platform: per-part unsupervised anomaly detection (`IsolationForest`), Z-score feature attribution, NAMUR NE 107 status mapping, and hardware-ready `/api/ingest` pipeline.
+Offline-first industrial machine-health platform: per-part unsupervised anomaly detection (`IsolationForest`), Z-score feature attribution, NAMUR NE 107 status mapping, interactive 3D CNC Digital Twin (`Three.js` / React), and optional local LLM (`llama.cpp` / Qwen2.5) explanation polishing.
 
-## Setup (Linux)
+## Prerequisites & Setup (Linux)
+
+- Python `3.11+`, Node.js `18+` / `npm`, SQLite 3.
 
 ```bash
 ./setup.sh
@@ -16,19 +18,38 @@ This creates `.env` from `.env.example`, sets up `backend/venv`, installs Python
 ./run.sh
 ```
 
-- Backend API: `http://127.0.0.1:8000` (`/docs`, `/health`, `/api/ingest`, `/api/machines`, `/api/alerts`)
-- Frontend UI: `http://127.0.0.1:5173`
+- **Frontend 3D Twin UI:** `http://127.0.0.1:5173` (or `http://localhost:5173`)
+- **Backend API:** `http://127.0.0.1:8000` (`/docs`, `/health`, `/api/ingest`, `/api/machines`, `/api/alerts`)
 
 ## Architecture & ML Pipeline
 
-1. **Ingestion (`POST /api/ingest`):** Authenticates `X-Device-Key`, validates finite timestamps and `1..64` finite channels against `CHANNEL_RANGES`, checks duplicate/out-of-order/flat-line packets, and persists raw telemetry to SQLite WAL (`telemetry`).
+1. **Ingestion (`POST /api/ingest`):** Authenticates `X-Device-Key`, validates finite timestamps and `1..64` finite channels against `CHANNEL_RANGES`, checks duplicate/out-of-order/flat-line packets, and persists raw telemetry to SQLite WAL (`telemetry`) with incremental 1-second downsampling (`telemetry_1s`).
 2. **Feature Extraction:** Per-`(machine_id, part_id)` `5.0 s` rolling windows compute `7` deterministic statistics per sensor (`mean, std, min, max, rms, roc, crest`; `126` features across `6` `cnc_mill` parts).
 3. **Anomaly Detection:** `MachineBaselineEngine` trains per-part `PartIsolationForest` (`n_estimators=150, contamination=0.02`) on healthy warmup windows (`BASELINE_WARMUP_SAMPLES=200`), smooths risk with `EMA_ALPHA=0.25`, and maps to NAMUR NE 107 (`N < 35 <= M < 55 <= O < 80 <= F`, `C` while collecting).
-4. **Optional Local LLM Explanations:** `generate_explanation()` supports `llama.cpp` (`127.0.0.1:8080`) with strict schema/grounding validation and automatic deterministic template fallback.
+4. **Non-Blocking Explanations (`local_llm -> gemini -> template`):** Returns deterministic template explanations immediately while optionally polishing explanations asynchronously via `llama.cpp` (`FORGE_EXPLAIN_LLM=1`), gated by `app/explain/validator.py` so ungrounded or invalid LLM outputs never reach the UI.
 
-## Configuration & Deployment
+## Local Qwen2.5 (`llama.cpp`) Setup (Optional)
 
-See [docs/deployment.md](docs/deployment.md) and `.env.example` for `.env` variables, SQLite WAL hot backup/restore, `llama.cpp` setup, and troubleshooting.
+Judges can run FORGE **with zero local LLM setup** (`FORGE_EXPLAIN_LLM=0` default, using deterministic template explanations), or enable local Qwen2.5 explanations:
+
+1. **Obtain GGUF weights** (not committed to git) into `models/`, e.g.:
+   - `models/qwen2.5-3b-instruct-q4_k_m.gguf` (or `models/qwen2.5-1.5b-instruct-q4_k_m.gguf`)
+2. **Start `llama-server` on port `8080`:**
+   ```bash
+   ./llama.cpp/build/bin/llama-server \
+     -m models/qwen2.5-3b-instruct-q4_k_m.gguf \
+     --alias qwen2.5-3b-instruct \
+     --host 127.0.0.1 --port 8080 -c 2048
+   ```
+3. **Configure `.env`:**
+   ```env
+   FORGE_EXPLAIN_LLM=1
+   FORGE_EXPLAIN_PROVIDER=llama.cpp
+   FORGE_EXPLAIN_MODEL=qwen2.5-3b-instruct
+   FORGE_EXPLAIN_ENDPOINT=http://127.0.0.1:8080/v1/chat/completions
+   FORGE_EXPLAIN_TIMEOUT=20
+   ```
+4. Verify `/health` reports `"local_llm_reachable": true`. If `llama-server` is stopped or unreachable, FORGE automatically falls back to `template` without errors.
 
 ## Virtual Sensor Laboratory
 
@@ -48,9 +69,9 @@ pytest -q backend/tests
 ./scripts/smoke_demo.sh
 ```
 
-Latest verified suite: **`147 passed, 0 failed, 4 warnings`** (`backend/venv/bin/pytest -q backend/tests`).
+Latest verified suite: **`154 passed, 0 failed, 0 skipped, 0 warnings`** (`backend/venv/bin/pytest -q backend/tests`).
 
-### Raw Data & Skipped Tests
+### Raw Data & Optional Preprocessing
 - **Raw HUST `.mat` files** (~665 MB, CC BY 4.0, DOI `10.17632/cbv7jyx4p9`) are **not** committed to git.
 - Place them in `data/raw/hust/` (or run `python -m data_tools.download_data`) and preprocess via:
   ```bash
@@ -60,14 +81,15 @@ Latest verified suite: **`147 passed, 0 failed, 4 warnings`** (`backend/venv/bin
 
 ## Performance & Validation Results (Software-Only)
 
-- **Sustained Throughput (Phase 15):** `29.75 pps` (1 machine @ 30 Hz, avg `13.48 ms`), `29.50 pps` (3 machines @ 30 Hz, avg `38.41 ms`), `29.54 pps` (5 machines @ 30 Hz, avg `60.99 ms`) with `0` errors and `100%` SQLite persistence.
+- **Sustained Throughput (Phase 16):** Sustains `30 Hz` aggregate (`1×30 Hz` = `29.74 pps`, `3×10 Hz` = `29.79 pps`, `0` queue backlog) and saturates at `37.86–43.82 pps` aggregate under `50–150 Hz` offered load with `0` dropped packets.
+- **Database Retention (10-min isolated DB test):** `535,428` raw rows @ `49.5 pps`, `0` lock errors, `max_db_mb=18.16 MB`, `max_wal_mb=5.36 MB`.
 - **Fault Detection (Synthetic VLab, 5 seeds):** `97.07%–98.05%` `M+` TPR across all `7` fault types; `0.45%–3.64%` steady-state healthy `M+` FPR.
 
 ## Known Limitations & Future Hardware Requirements
 
 - **No physical hardware validation:** All real-time tests use synthetic signals (`VirtualMachineGenerator`) or offline datasets (`HUST`, `AI4I`). Physical CNC/accelerometer pilot validation is required before industrial deployment.
 - **Operating-condition ramps:** Continuous RPM/load transitions (`gradual_load_shift`, `rpm_ramp`) trigger `78.86%–80.91%` `M+` FPR under single-operating-point baselines.
-- See [reports/final_review_summary.md](reports/final_review_summary.md) and [reports/final_risk_register.md](reports/final_risk_register.md) for the complete review package.
+- See [docs/deployment.md](docs/deployment.md), [reports/final_review_summary.md](reports/final_review_summary.md), and [reports/final_risk_register.md](reports/final_risk_register.md) for full details.
 
 ## Documentation
 - [docs/data.md](docs/data.md) — Dataset provenance, quality audit, and preprocessing
