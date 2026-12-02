@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="380" viewBox="0 0 840 380">
+<rect width="840" height="380" fill="#fff"/>
+<text x="420.0" y="26" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#111">Phase 10 Isolated Stream Reproducibility: spindle_vib_crest__mean</text>
+<line x1="75" y1="50" x2="75" y2="290" stroke="#333" stroke-width="1.5"/>
+<line x1="75" y1="290" x2="810" y2="290" stroke="#333" stroke-width="1.5"/>
+<text x="18" y="170.0" transform="rotate(-90 18 170.0)" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#333">spindle_vib_crest__mean</text>
+<line x1="75" y1="290.0" x2="810" y2="290.0" stroke="#eee"/>
+<text x="69" y="294.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">0.00</text>
+<line x1="75" y1="230.0" x2="810" y2="230.0" stroke="#eee"/>
+<text x="69" y="234.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">0.55</text>
+<line x1="75" y1="170.0" x2="810" y2="170.0" stroke="#eee"/>
+<text x="69" y="174.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">1.11</text>
+<line x1="75" y1="110.0" x2="810" y2="110.0" stroke="#eee"/>
+<text x="69" y="114.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">1.66</text>
+<line x1="75" y1="50.0" x2="810" y2="50.0" stroke="#eee"/>
+<text x="69" y="54.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">2.22</text>
+<rect x="93.4" y="81.3" width="49.6" height="208.7" fill="#16a34a"/>
+<rect x="148.5" y="81.3" width="49.6" height="208.7" fill="#dc2626"/>
+<text x="148.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">42</text>
+<rect x="240.4" y="83.1" width="49.6" height="206.9" fill="#16a34a"/>
+<rect x="295.5" y="96.9" width="49.6" height="193.1" fill="#dc2626"/>
+<text x="295.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">0</text>
+<rect x="387.4" y="84.5" width="49.6" height="205.5" fill="#16a34a"/>
+<rect x="442.5" y="86.8" width="49.6" height="203.2" fill="#dc2626"/>
+<text x="442.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">1</text>
+<rect x="534.4" y="84.4" width="49.6" height="205.6" fill="#16a34a"/>
+<rect x="589.5" y="99.6" width="49.6" height="190.4" fill="#dc2626"/>
+<text x="589.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">7</text>
+<rect x="681.4" y="82.0" width="49.6" height="208.0" fill="#16a34a"/>
+<rect x="736.5" y="91.1" width="49.6" height="198.9" fill="#dc2626"/>
+<text x="736.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">99</text>
+<rect x="85" y="356" width="12" height="12" fill="#16a34a"/>
+<text x="101" y="366" font-family="sans-serif" font-size="11" fill="#222">Noise-Only (phase_seed=42)</text>
+<rect x="295" y="356" width="12" height="12" fill="#dc2626"/>
+<text x="311" y="366" font-family="sans-serif" font-size="11" fill="#222">Phase-Only (noise_seed=42)</text>
+</svg>

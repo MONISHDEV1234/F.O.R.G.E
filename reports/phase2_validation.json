@@ -1,0 +1,112 @@
+{
+  "phase": 2,
+  "date": "2026-12-02",
+  "project_dir": "/home/dark/Documents/FORGE/forge-ml-extras",
+  "verdict": "CONDITIONAL PASS",
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 95,
+    "failed": 0,
+    "warnings": 4,
+    "duration_s": 62.81
+  },
+  "experiments": {
+    "exp1_existing_0_200": {
+      "train_files": ["N600.mat", "N602.mat"],
+      "train_windows": 398,
+      "fit_ms": 335.38,
+      "healthy_n604": {
+        "n": 199,
+        "raw_mean": 20.14,
+        "ema_mean": 20.0,
+        "ema_fpr_m_plus_pct": 2.01,
+        "ema_fpr_o_plus_pct": 0.0,
+        "raw_is_anomaly_pct": 25.63,
+        "raw_ge_35_pct": 9.55,
+        "namur_ema": {"N": 195, "M": 4, "O": 0, "F": 0}
+      },
+      "faults": {
+        "I604.mat": {"n": 199, "ema_tpr_m_plus_pct": 99.5, "auroc_raw": 1.0, "auroc_ema": 0.9998, "latency_ema_windows": {"M": 1, "O": 2, "F": 5}},
+        "O604.mat": {"n": 199, "ema_tpr_m_plus_pct": 99.5, "auroc_raw": 1.0, "auroc_ema": 0.9998, "latency_ema_windows": {"M": 1, "O": 2, "F": 5}},
+        "B604.mat": {"n": 148, "ema_tpr_m_plus_pct": 99.32, "auroc_raw": 1.0, "auroc_ema": 0.9997, "latency_ema_windows": {"M": 1, "O": 2, "F": 5}}
+      },
+      "confusion_matrix_ema_m_plus": {"tp": 543, "fn": 3, "fp": 4, "tn": 195, "accuracy": 0.9906}
+    },
+    "exp2_0w_only": {
+      "train_files": ["N600.mat"],
+      "train_windows": 199,
+      "fit_ms": 392.57,
+      "healthy_n602_200w_ema_fpr_m_plus_pct": 52.26,
+      "healthy_n604_400w_ema_fpr_m_plus_pct": 50.25,
+      "healthy_n604_400w_ema_fpr_o_plus_pct": 6.03,
+      "fault_tpr_m_plus_pct_range": [99.19, 99.5],
+      "auroc_raw": 1.0,
+      "auroc_ema_range": [0.9937, 0.9964]
+    },
+    "exp3_200w_only": {
+      "train_files": ["N602.mat"],
+      "train_windows": 199,
+      "fit_ms": 168.38,
+      "healthy_n600_0w_ema_fpr_m_plus_pct": 97.99,
+      "healthy_n600_0w_ema_fpr_o_plus_pct": 87.94,
+      "healthy_n604_400w_ema_fpr_m_plus_pct": 71.86,
+      "healthy_n604_400w_ema_fpr_o_plus_pct": 35.68,
+      "fault_tpr_m_plus_pct_range": [99.19, 99.5],
+      "auroc_raw": 1.0,
+      "auroc_ema_range": [0.9663, 0.9926]
+    },
+    "exp4_400w_only": {
+      "status": "BLOCKED",
+      "reason": "No independent healthy 400W recording exists for bearing 6206 (N604.mat is the sole healthy 400W file)."
+    }
+  },
+  "raw_vs_ema": {
+    "n604_raw_is_anomaly_episodes": {"count": 25, "max_windows": 5},
+    "n604_ema_m_plus_episodes": {"count": 3, "max_windows": 2},
+    "burst_suppression_i604_in_n604": {
+      "1_window": {"max_ema": 35.03, "crossed_M": true, "crossed_O": false, "crossed_F": false},
+      "2_windows": {"max_ema": 51.15, "crossed_M": true, "crossed_O": false, "crossed_F": false},
+      "3_windows": {"max_ema": 63.25, "crossed_M": true, "crossed_O": true, "crossed_F": false},
+      "5_windows": {"max_ema": 79.14, "crossed_M": true, "crossed_O": true, "crossed_F": false}
+    }
+  },
+  "synthetic_recovery": {
+    "ema_at_fault_end": 99.31,
+    "windows_to_below_O_55": 2,
+    "windows_to_below_M_35": 6,
+    "ema_after_20_healthy": 17.56
+  },
+  "repeatability": {
+    "seeds_tested": [42, 0, 1, 7, 99],
+    "o604_ema_mean_all_seeds": 94.83,
+    "n604_ema_fpr_m_plus_range_pct": [1.51, 4.52],
+    "reversed_train_order_n604_fpr_m_plus_pct": 2.01
+  },
+  "runtime": {
+    "hust_19_feat_extract_ms": 1.048,
+    "telemetry_21_feat_extract_ms": 0.157,
+    "iforest_score_ms_per_window": 35.5,
+    "qwen_3b_latency_s_range": [2.207, 4.877]
+  },
+  "explanation_safety_10_cases": {
+    "total": 10,
+    "local_llm_accepted": 5,
+    "rejected_fell_back_to_template": 4,
+    "unavailable_fell_back_to_template": 1
+  },
+  "figures": [
+    "reports/phase2_figures/risk_distributions.svg",
+    "reports/phase2_figures/raw_vs_ema_timeseries.svg",
+    "reports/phase2_figures/cross_load_comparison.svg",
+    "reports/phase2_figures/detection_latency.svg",
+    "reports/phase2_figures/namur_state_distributions.svg"
+  ],
+  "code_files_modified_in_phase2": [],
+  "limitations": [
+    "MAFAULDA dataset is unavailable.",
+    "Experiment 4 (400W-only baseline) is BLOCKED because N604.mat is the only healthy 400W recording for bearing 6206.",
+    "Single-load baselines (0W or 200W alone) do not generalise across loads (50.25%-97.99% healthy FPR).",
+    "Adjacent windows within HUST .mat files share 50% (2,560 samples) overlap.",
+    "PartIsolationForest.score() coerces NaN/Inf to 0.0 when called directly outside /api/ingest."
+  ]
+}

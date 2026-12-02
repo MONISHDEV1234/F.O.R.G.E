@@ -1,0 +1,62 @@
+{
+  "phase": 14,
+  "title": "Security and Reliability Audit",
+  "date": "2026-12-02",
+  "verdict": "CONDITIONAL PASS",
+  "test_file": "backend/tests/test_phase14_security.py",
+  "tests_passed": 9,
+  "tests_failed": 0,
+  "duration_seconds": 5.13,
+  "risk_register": [
+    {
+      "id": "SEC-01",
+      "finding": "IngestPacket.ts allowed +Infinity because Field(gt=0) does not reject float('inf')",
+      "severity": "Medium",
+      "evidence": "backend/app/ingest/schemas.py IngestPacket._validate_channels checked math.isfinite() on channel values but not ts",
+      "impact": "Infinite timestamp could bypass schema validation and corrupt rolling buffer dt / SQLite ts ordering",
+      "remediation": "Added math.isfinite(self.ts) check in IngestPacket._validate_channels",
+      "verification": "PASS (test_nan_inf_channel_and_infinite_ts_rejected returns HTTP 422)",
+      "remaining_risk": "Low"
+    },
+    {
+      "id": "SEC-02",
+      "finding": "Permissive wildcard CORS (allow_origins=['*']) combined with allow_credentials=True",
+      "severity": "Medium",
+      "evidence": "backend/app/main.py CORSMiddleware configuration",
+      "impact": "Allows cross-origin requests from arbitrary web origins when credentials are enabled",
+      "remediation": "Restricted default origins to http://localhost:5173,http://127.0.0.1:5173 (configurable via FORGE_CORS_ORIGINS)",
+      "verification": "PASS (test_cors_blocks_arbitrary_origin)",
+      "remaining_risk": "Low"
+    },
+    {
+      "id": "SEC-03",
+      "finding": "Non-constant-time string equality in verify_password",
+      "severity": "Low",
+      "evidence": "backend/app/core/security.py verify_password used ==",
+      "impact": "Theoretical timing side-channel on password hash comparison",
+      "remediation": "Replaced == with hmac.compare_digest()",
+      "verification": "PASS (test_password_hash_verify_and_llm_prompt_injection_fallback)",
+      "remaining_risk": "Low"
+    },
+    {
+      "id": "SEC-04",
+      "finding": "Default seeded demo credentials (operator/engineer/admin) in _seed_users()",
+      "severity": "Low",
+      "evidence": "backend/app/main.py _seed_users()",
+      "impact": "Known default passwords if deployed to a shared network without rotation",
+      "remediation": "Gated _seed_users() behind explicit FORGE_DEV_DEMO_MODE=1 (disabled by default)",
+      "verification": "PASS (test_sec04_no_demo_users_seeded_by_default)",
+      "remaining_risk": "Low (disabled by default)"
+    },
+    {
+      "id": "SEC-05",
+      "finding": "Read/admin endpoints (/api/machines, /api/alerts, /api/parts, /api/history, /api/admin) lacked JWT guard",
+      "severity": "Medium",
+      "evidence": "backend/app/main.py router mounts and stub auth.py",
+      "impact": "Machine telemetry summaries, alerts, and simulator overrides accessible without authentication on shared networks",
+      "remediation": "Implemented POST /api/auth/login and auth_guard JWT dependency gated by FORGE_REQUIRE_AUTH=1",
+      "verification": "PASS (test_sec05_jwt_auth_enforced_when_enabled)",
+      "remaining_risk": "Low when FORGE_REQUIRE_AUTH=1 and >=32-byte SECRET_KEY configured"
+    }
+  ]
+}

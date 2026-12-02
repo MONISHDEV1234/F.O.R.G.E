@@ -140,7 +140,8 @@ class TestFeatureExtraction:
 )
 class TestTrainTestSplit:
     @pytest.fixture(scope="class")
-    def split(self):
+    @classmethod
+    def split(cls):
         mat_files = sorted(RAW_HUST.glob("*.mat"))
         train, test = build_file_split(mat_files)
         return train, test
@@ -223,7 +224,8 @@ class TestTrainTestSplit:
 )
 class TestHustNpz:
     @pytest.fixture(scope="class")
-    def npz(self):
+    @classmethod
+    def npz(cls):
         return np.load(str(NPZ_HUST), allow_pickle=True)
 
     def test_required_arrays_present(self, npz):
@@ -311,7 +313,8 @@ class TestHustNpz:
 )
 class TestAi4iNpz:
     @pytest.fixture(scope="class")
-    def npz(self):
+    @classmethod
+    def npz(cls):
         return np.load(str(NPZ_AI4I), allow_pickle=True)
 
     def test_healthy_failure_arrays(self, npz):

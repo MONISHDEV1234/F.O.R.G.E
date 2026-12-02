@@ -23,8 +23,9 @@ def _resolve_path() -> Path:
 def get_conn() -> sqlite3.Connection:
     if not getattr(_local, "conn", None):
         path = _resolve_path()
-        conn = sqlite3.connect(str(path), check_same_thread=False)
+        conn = sqlite3.connect(str(path), timeout=30.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=30000;")
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA cache_size=-65536;")   # 64 MB page cache
@@ -62,17 +63,26 @@ CREATE TABLE IF NOT EXISTS telemetry (
     inserted_at REAL    NOT NULL DEFAULT (unixepoch('now','subsec'))
 );
 CREATE INDEX IF NOT EXISTS idx_tel_machine_ts ON telemetry(machine_id, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_tel_inserted_at ON telemetry(inserted_at);
+
+CREATE TABLE IF NOT EXISTS retention_state (
+    key   TEXT PRIMARY KEY,
+    value INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS telemetry_1s (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    machine_id  TEXT NOT NULL,
-    part_id     TEXT NOT NULL,
-    bucket_ts   REAL NOT NULL,
-    channel     TEXT NOT NULL,
-    mean        REAL,
-    std         REAL,
-    min         REAL,
-    max         REAL
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id   TEXT NOT NULL,
+    part_id      TEXT NOT NULL,
+    bucket_ts    REAL NOT NULL,
+    channel      TEXT NOT NULL,
+    mean         REAL,
+    std          REAL,
+    min          REAL,
+    max          REAL,
+    sample_count INTEGER,
+    value_sum    REAL,
+    value_sq_sum REAL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tel1s_uniq ON telemetry_1s(machine_id, part_id, bucket_ts, channel);
 
@@ -129,8 +139,38 @@ CREATE TABLE IF NOT EXISTS machine_registry (
 """
 
 
+def _migrate_schema(conn: sqlite3.Connection) -> None:
+    """Idempotent migrations for existing SQLite databases."""
+    # 1. Add sufficient-statistics columns to telemetry_1s without fabricating legacy counts
+    tel1s_cols = {row["name"] for row in conn.execute("PRAGMA table_info(telemetry_1s)").fetchall()}
+    for col_name, col_type in (
+        ("sample_count", "INTEGER"),
+        ("value_sum", "REAL"),
+        ("value_sq_sum", "REAL"),
+    ):
+        if col_name not in tel1s_cols:
+            conn.execute(f"ALTER TABLE telemetry_1s ADD COLUMN {col_name} {col_type}")
+
+    # 2. Migrate retention_state.value from REAL to INTEGER if needed
+    ret_cols = {row["name"]: str(row["type"]).upper() for row in conn.execute("PRAGMA table_info(retention_state)").fetchall()}
+    if ret_cols.get("value", "") == "REAL":
+        conn.executescript(
+            """
+            CREATE TABLE retention_state_new (
+                key   TEXT PRIMARY KEY,
+                value INTEGER NOT NULL
+            );
+            INSERT INTO retention_state_new (key, value)
+            SELECT key, CAST(value AS INTEGER) FROM retention_state;
+            DROP TABLE retention_state;
+            ALTER TABLE retention_state_new RENAME TO retention_state;
+            """
+        )
+
+
 def init_db() -> None:
     conn = get_conn()
     conn.executescript(SCHEMA)
+    _migrate_schema(conn)
     conn.commit()
     log.info("DB initialised at %s", _resolve_path())

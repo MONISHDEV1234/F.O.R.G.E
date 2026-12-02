@@ -1,0 +1,53 @@
+{
+  "phase": 5,
+  "date": "2026-12-02",
+  "project_dir": "/home/dark/Documents/FORGE/forge-ml-extras",
+  "verdict": "PASS",
+  "software_only": true,
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 107,
+    "failed": 0,
+    "warnings": 4,
+    "duration_s": 27.58
+  },
+  "profiling_before_after_ms": {
+    "iforest_score_1_part": {"before_avg": 36.9122, "after_avg": 0.9777, "speedup": 37.8},
+    "feature_extraction_1_part": {"before_avg": 0.2066, "after_avg": 0.1435},
+    "e2e_api_ingest_p50": {"before_p50": 408.8379, "after_p50": 28.6897, "speedup": 14.2}
+  },
+  "before_phase4": {
+    "10hz": {"accepted_pps": 1.16, "avg_ms": 860.61, "p95_ms": 2451.27},
+    "25hz": {"accepted_pps": 1.27, "avg_ms": 786.95, "p95_ms": 2433.27}
+  },
+  "after_phase5": {
+    "single_machine": [
+      {"target_pps": 1, "accepted_pps": 1.0, "rejected": 0, "avg_ms": 60.4, "p50_ms": 49.03, "p95_ms": 114.38, "max_ms": 128.8, "cpu_pct": 138.5, "rss_mb": 443.71},
+      {"target_pps": 5, "accepted_pps": 4.7, "rejected": 0, "avg_ms": 73.01, "p50_ms": 56.92, "p95_ms": 171.54, "max_ms": 376.95, "cpu_pct": 128.4, "rss_mb": 511.21},
+      {"target_pps": 10, "accepted_pps": 9.5, "rejected": 0, "avg_ms": 34.13, "p50_ms": 20.96, "p95_ms": 71.09, "max_ms": 245.44, "cpu_pct": 125.7, "rss_mb": 587.52},
+      {"target_pps": 25, "accepted_pps": 13.1, "rejected": 0, "avg_ms": 70.58, "p50_ms": 55.48, "p95_ms": 198.19, "max_ms": 359.32, "cpu_pct": 114.0, "rss_mb": 587.71},
+      {"target_pps": 30, "accepted_pps": 21.16, "rejected": 0, "avg_ms": 38.63, "p50_ms": 31.58, "p95_ms": 86.04, "max_ms": 245.03, "cpu_pct": 107.1, "rss_mb": 587.71}
+    ],
+    "three_machines_concurrent": [
+      {"target_pps": 1, "accepted_pps": 1.5, "rejected": 0, "avg_ms": 68.73, "p50_ms": 57.94, "p95_ms": 123.93, "max_ms": 209.8, "cpu_pct": 69.8, "rss_mb": 587.71},
+      {"target_pps": 5, "accepted_pps": 4.97, "rejected": 0, "avg_ms": 38.13, "p50_ms": 30.98, "p95_ms": 73.03, "max_ms": 106.0, "cpu_pct": 75.6, "rss_mb": 587.71},
+      {"target_pps": 10, "accepted_pps": 9.93, "rejected": 0, "avg_ms": 68.54, "p50_ms": 73.27, "p95_ms": 102.82, "max_ms": 161.82, "cpu_pct": 89.5, "rss_mb": 587.71},
+      {"target_pps": 25, "accepted_pps": 20.27, "rejected": 0, "avg_ms": 87.93, "p50_ms": 69.14, "p95_ms": 196.35, "max_ms": 600.63, "cpu_pct": 109.9, "rss_mb": 587.71},
+      {"target_pps": 30, "accepted_pps": 23.1, "rejected": 0, "avg_ms": 94.18, "p50_ms": 74.04, "p95_ms": 242.79, "max_ms": 596.99, "cpu_pct": 179.0, "rss_mb": 587.71}
+    ],
+    "with_hust_replay_25hz": {"target_pps": 25, "accepted_pps": 12.45, "rejected": 0, "avg_ms": 74.51, "p50_ms": 53.57, "p95_ms": 180.75, "max_ms": 579.0}
+  },
+  "files_modified": [
+    "backend/app/ml/isolation_forest.py",
+    "backend/app/ml/baseline.py",
+    "backend/app/ingest/router.py",
+    "backend/tests/test_ml.py"
+  ],
+  "figures": [
+    "reports/phase5_figures/before_after_throughput.svg",
+    "reports/phase5_figures/before_after_p95_latency.svg",
+    "reports/phase5_figures/per_stage_profiling.svg",
+    "reports/phase5_figures/machine_concurrency_comparison.svg",
+    "reports/phase5_figures/cpu_memory_usage.svg"
+  ]
+}

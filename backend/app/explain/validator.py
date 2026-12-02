@@ -112,7 +112,7 @@ def validate_explanation(
     # experimental CNN hint can be paraphrased as a hint; it is never a diagnosis.
     hint = evidence.get("fault_type_hint") or evidence.get("cnn_hint")
     hint_label = str(hint.get("label", "uncertain")) if isinstance(hint, dict) else "uncertain"
-    class_words = ("normal", "inner", "outer", "ball", "inner_ball", "inner_outer", "outer_ball")
+    class_words = ("inner", "outer", "ball", "inner_ball", "inner_outer", "outer_ball")
     type_text = full_lower
     allowed_aliases = [part_id, part_label]
     for aliases in DEFAULT_KNOWN_PARTS:
@@ -123,10 +123,82 @@ def validate_explanation(
             type_text = re.sub(re.escape(alias), " ", type_text, flags=re.IGNORECASE)
     mentioned = [name for name in class_words if re.search(rf"\b{re.escape(name).replace('_', '[- ]?')}\b", type_text)]
     if hint_label == "uncertain" and mentioned:
-        # The generic use of "normal" is safe only in the phrase that disclaims a diagnosis.
         return ValidationResult(valid=False, data=None, reason="cnn_hint_uncertain_type_claim")
     if hint_label not in ("uncertain", "", "None") and mentioned and hint_label not in mentioned:
         return ValidationResult(valid=False, data=None, reason="contradicts_cnn_hint")
+
+    # 2b. Reject unsupported physical causes not present in evidence (in summary/likely_cause)
+    evidence_lower = json.dumps(evidence).lower()
+    cause_text_lower = f"{cleaned['summary']} {cleaned['likely_cause']}".lower()
+    physical_cause_pat = re.compile(
+        r"\b(lubrication|misalignment|unbalance|imbalance|spalling|pitting|"
+        r"short circuit|cavitation|overload|overheating|electrical fault|"
+        r"mechanical wear|worn|wear)\b",
+        re.IGNORECASE,
+    )
+    for m in physical_cause_pat.finditer(cause_text_lower):
+        term = m.group(1).lower()
+        if term not in evidence_lower:
+            return ValidationResult(valid=False, data=None, reason=f"unsupported_physical_cause:{term}")
+
+    # 2c. Reject describing the heuristic risk index as a probability or percentage
+    if re.search(r"\bprobability\b", full_lower):
+        return ValidationResult(valid=False, data=None, reason="risk_described_as_probability")
+    share_pcts = {
+        str(item.get("share_pct"))
+        for item in (evidence.get("top_feature_groups") or evidence.get("top_features") or [])
+        if isinstance(item, dict) and item.get("share_pct") is not None
+    }
+    risk_candidates: list[str] = []
+    if isinstance(evidence.get("risk_index"), str) and "/" in evidence["risk_index"]:
+        risk_candidates.append(evidence["risk_index"].split("/", 1)[0].strip())
+    if evidence.get("risk_ema") is not None:
+        risk_candidates.append(str(evidence["risk_ema"]))
+    for rv in risk_candidates:
+        if rv and rv not in share_pcts and re.search(rf"(?<!\d){re.escape(rv)}\s*%", full_lower):
+            return ValidationResult(valid=False, data=None, reason=f"risk_described_as_percentage:{rv}%")
+
+    # 2d. Reject attribution direction contradictions (high vs low, or flipped z-score sign)
+    attr_items: list[tuple[str, str, float | None]] = []
+    for key in ("top_feature_groups", "top_features"):
+        raw_list = evidence.get(key)
+        if isinstance(raw_list, list):
+            for item in raw_list:
+                if isinstance(item, dict) and item.get("direction") in ("high", "low"):
+                    fname = str(item.get("feature") or item.get("group") or "").lower()
+                    z_val = float(item["z_score"]) if item.get("z_score") is not None else None
+                    if fname:
+                        attr_items.append((fname, str(item["direction"]), z_val))
+    if evidence.get("top_sensor") and evidence.get("direction") in ("high", "low"):
+        z_val = float(evidence["top_z"]) if evidence.get("top_z") is not None else None
+        attr_items.append((str(evidence["top_sensor"]).lower(), str(evidence["direction"]), z_val))
+
+    sentences = [s.strip() for s in re.split(r"[.!?\n]+", full_lower) if s.strip()]
+    high_dir_pat = re.compile(
+        r"\b(high|elevated|increased|above baseline|spiking|spike|surge|excessive|rising|higher than baseline)\b"
+    )
+    low_dir_pat = re.compile(
+        r"\b(low|decreased|dropped|below baseline|reduced|falling|dip|lower than baseline)\b"
+    )
+    neutral_strip = re.compile(
+        r"\b(high|low)[-\s]+(frequency|risk|likelihood|severity|confidence|level)\b"
+    )
+    for fname, direction, z_val in attr_items:
+        short_name = fname.split("__", 1)[0]
+        tokens = {fname, short_name, fname.replace("_", " "), short_name.replace("_", " ")}
+        # Check explicit opposite sign on z-score (e.g. +3.25 when z=-3.25)
+        if z_val is not None and abs(z_val) > 0.0:
+            opp_sign = f"+{abs(z_val):.2f}" if z_val < 0 else f"-{abs(z_val):.2f}"
+            if opp_sign in full_text:
+                return ValidationResult(valid=False, data=None, reason=f"direction_contradiction:flipped_z_sign:{fname}")
+        for sent in sentences:
+            if not any(t and t in sent for t in tokens):
+                continue
+            cleaned_sent = neutral_strip.sub(" ", sent)
+            if direction == "low" and high_dir_pat.search(cleaned_sent) and not low_dir_pat.search(cleaned_sent):
+                return ValidationResult(valid=False, data=None, reason=f"direction_contradiction:low_as_high:{fname}")
+            if direction == "high" and low_dir_pat.search(cleaned_sent) and not high_dir_pat.search(cleaned_sent):
+                return ValidationResult(valid=False, data=None, reason=f"direction_contradiction:high_as_low:{fname}")
 
     # Every numeral must occur in the evidence payload; words such as "five" are
     # rejected too, so the model cannot smuggle in a measurement in prose.
@@ -144,9 +216,9 @@ def validate_explanation(
     # 3. Reject severity contradiction with NAMUR state
     namur_obj = evidence.get("namur", {}) if isinstance(evidence.get("namur"), dict) else {}
     namur = str(evidence.get("namur_code", namur_obj.get("state", "C"))).upper()
-    if namur in ("O", "F") and re.search(r"\b(normal operation|within healthy baseline|no anomaly)\b", full_lower):
+    if namur in ("O", "F") and re.search(r"\b(normal operation|within healthy baseline|no anomaly|operating normally|healthy state)\b", full_lower):
         return ValidationResult(valid=False, data=None, reason="severity_contradiction:claims_normal_on_OF")
-    if namur == "N" and re.search(r"\b(critical failure|imminent failure|failure state)\b", full_lower):
+    if namur == "N" and re.search(r"\b(critical failure|imminent failure|failure state|out of specification|maintenance required|severe fault|failed)\b", full_lower):
         return ValidationResult(valid=False, data=None, reason="severity_contradiction:claims_failure_on_N")
 
     return ValidationResult(valid=True, data=cleaned, reason="ok")

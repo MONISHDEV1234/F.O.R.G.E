@@ -61,6 +61,8 @@ class IngestPacket(BaseModel):
 
     @model_validator(mode="after")
     def _validate_channels(self) -> "IngestPacket":
+        if not math.isfinite(self.ts):
+            raise ValueError("ts must be finite")
         bad: list[str] = []
         for name, value in self.channels.items():
             # Reject NaN / Inf

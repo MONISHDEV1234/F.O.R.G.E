@@ -1,0 +1,8 @@
+{
+    "model": "qwen2.5-1.5b-instruct",
+    "total_tests": 6,
+    "successful_tests": 6,
+    "failed_tests": 0,
+    "average_latency_seconds": 1.386,
+    "average_tokens_per_second": 221.73
+}

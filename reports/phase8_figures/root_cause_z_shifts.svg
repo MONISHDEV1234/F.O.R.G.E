@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" style="background:#ffffff;font-family:system-ui,-apple-system,sans-serif">
+<text x="360.0" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#111827">Root Cause: Max Mean |Z|-Score by Part at load=0.90 (Trained at load=0.25)</text>
+
+<text x="142" y="80.0" text-anchor="end" font-size="11" fill="#111827">ball_screw</text>
+<rect x="150" y="66.0" width="475.5" height="20" fill="#ef4444"/>
+<text x="631.5" y="80.0" font-size="11" font-weight="600" fill="#111827">380.4 sigma</text>
+<text x="142" y="118.3" text-anchor="end" font-size="11" fill="#111827">drive_motor</text>
+<rect x="150" y="104.3" width="445.6" height="20" fill="#ef4444"/>
+<text x="601.6" y="118.3" font-size="11" font-weight="600" fill="#111827">356.5 sigma</text>
+<text x="142" y="156.7" text-anchor="end" font-size="11" fill="#111827">tool_holder</text>
+<rect x="150" y="142.7" width="252.8" height="20" fill="#ef4444"/>
+<text x="408.8" y="156.7" font-size="11" font-weight="600" fill="#111827">202.3 sigma</text>
+<text x="142" y="195.0" text-anchor="end" font-size="11" fill="#111827">electrical_cabinet</text>
+<rect x="150" y="181.0" width="243.9" height="20" fill="#ef4444"/>
+<text x="399.9" y="195.0" font-size="11" font-weight="600" fill="#111827">195.1 sigma</text>
+<text x="142" y="233.3" text-anchor="end" font-size="11" fill="#111827">spindle</text>
+<rect x="150" y="219.3" width="125.9" height="20" fill="#ef4444"/>
+<text x="281.9" y="233.3" font-size="11" font-weight="600" fill="#111827">100.7 sigma</text>
+<text x="142" y="271.7" text-anchor="end" font-size="11" fill="#111827">coolant</text>
+<rect x="150" y="257.7" width="82.7" height="20" fill="#ef4444"/>
+<text x="238.7" y="271.7" font-size="11" font-weight="600" fill="#111827">66.2 sigma</text>
+</svg>

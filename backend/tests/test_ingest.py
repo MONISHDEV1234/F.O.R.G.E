@@ -205,3 +205,9 @@ def test_ingest_status_lists_machines(client):
     assert isinstance(body["machines"], list)
     # At least one machine should be registered (from tests above)
     assert len(body["machines"]) >= 1
+
+
+def test_sqlite_busy_timeout_configured():
+    from app.core.db import get_conn
+    row = get_conn().execute("PRAGMA busy_timeout;").fetchone()
+    assert row is not None and int(row[0]) >= 30000

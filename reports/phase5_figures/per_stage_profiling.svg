@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="360" viewBox="0 0 700 360" style="background:#ffffff;font-family:system-ui,-apple-system,sans-serif">
+<text x="350.0" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#111827">Per-Stage Latency Profiling: Before vs After (ms)</text>
+
+<text x="172" y="76.0" text-anchor="end" font-size="11" fill="#111827">IsolationForest (1 part)</text>
+<rect x="180" y="64.0" width="442.9" height="10" fill="#f97316"/>
+<rect x="180" y="76.0" width="11.7" height="10" fill="#3b82f6"/>
+<text x="628.9" y="79.0" font-size="10" fill="#374151">36.912 -&gt; 0.978 ms</text>
+<text x="172" y="114.3" text-anchor="end" font-size="11" fill="#111827">SQLite 6ch write</text>
+<rect x="180" y="102.3" width="3.2" height="10" fill="#f97316"/>
+<rect x="180" y="114.3" width="13.9" height="10" fill="#3b82f6"/>
+<text x="199.9" y="117.3" font-size="10" fill="#374151">0.263 -&gt; 1.162 ms</text>
+<text x="172" y="152.7" text-anchor="end" font-size="11" fill="#111827">Feature extract (1 part)</text>
+<rect x="180" y="140.7" width="2.5" height="10" fill="#f97316"/>
+<rect x="180" y="152.7" width="2.0" height="10" fill="#3b82f6"/>
+<text x="188.5" y="155.7" font-size="10" fill="#374151">0.207 -&gt; 0.143 ms</text>
+<text x="172" y="191.0" text-anchor="end" font-size="11" fill="#111827">Attr + NAMUR + EMA</text>
+<rect x="180" y="179.0" width="2.0" height="10" fill="#f97316"/>
+<rect x="180" y="191.0" width="2.0" height="10" fill="#3b82f6"/>
+<text x="186.7" y="194.0" font-size="10" fill="#374151">0.058 -&gt; 0.059 ms</text>
+<text x="172" y="229.3" text-anchor="end" font-size="11" fill="#111827">Stateful validation</text>
+<rect x="180" y="217.3" width="2.0" height="10" fill="#f97316"/>
+<rect x="180" y="229.3" width="2.0" height="10" fill="#3b82f6"/>
+<text x="186.6" y="232.3" font-size="10" fill="#374151">0.051 -&gt; 0.036 ms</text>
+<text x="172" y="267.7" text-anchor="end" font-size="11" fill="#111827">Parse + Pydantic</text>
+<rect x="180" y="255.7" width="2.0" height="10" fill="#f97316"/>
+<rect x="180" y="267.7" width="2.0" height="10" fill="#3b82f6"/>
+<text x="186.2" y="270.7" font-size="10" fill="#374151">0.013 -&gt; 0.009 ms</text>
+<rect x="400" y="325" width="12" height="10" fill="#f97316"/><text x="416" y="334" font-size="11" fill="#111827">Before</text>
+<rect x="480" y="325" width="12" height="10" fill="#3b82f6"/><text x="496" y="334" font-size="11" fill="#111827">After</text>
+</svg>

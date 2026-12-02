@@ -1,0 +1,68 @@
+{
+  "phase": 9,
+  "title": "Signal and Feature Validation",
+  "date": "2026-12-02",
+  "verdict": "CONDITIONAL PASS",
+  "production_code_modified": false,
+  "seeds": [42, 0, 1, 7, 99],
+  "pytest": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 123,
+    "failed": 0,
+    "warnings": 5,
+    "duration_seconds": 23.67
+  },
+  "signal_reproducibility": {
+    "operating_point": {"rpm": 3200.0, "load": 0.40, "noise_level": 0.02},
+    "coupled_crest": {"42": 2.0282, "0": 1.82, "1": 1.9986, "7": 1.7403, "99": 1.7624},
+    "noise_only_crest": {"42": 2.0171, "0": 2.022, "1": 2.0268, "7": 2.0251, "99": 2.025},
+    "phase_only_crest": {"42": 1.8984, "0": 1.6837, "1": 1.8612, "7": 1.5856, "99": 1.5977},
+    "spindle_vib_crest_mean_between_seed_std": {
+      "coupled": 0.117727,
+      "noise_only": 0.004518,
+      "phase_only": 0.131031,
+      "between_within_ratio": 17.63
+    }
+  },
+  "feature_sensitivity_grid": {
+    "rpms": [600.0, 1200.0, 1800.0, 2400.0, 3200.0],
+    "loads": [0.10, 0.25, 0.40, 0.60, 0.85, 0.90],
+    "total_features": 126,
+    "category_counts": {
+      "load_dominated": 67,
+      "seed_phase_sensitive": 23,
+      "rpm_dominated": 5,
+      "stable": 31
+    }
+  },
+  "fault_separation_max_cohen_d": {
+    "inner_race": {"3200_0.40": 348.52, "600_0.10": 480.78, "1200_0.25": 151.66, "2400_0.60": 455.68, "3200_0.85": 310.59},
+    "outer_race": {"3200_0.40": 343.05, "600_0.10": 745.0, "1200_0.25": 895.76, "2400_0.60": 88.77, "3200_0.85": 288.05},
+    "ball_defect": {"3200_0.40": 200.12, "600_0.10": 184.66, "1200_0.25": 50.07, "2400_0.60": 121.24, "3200_0.85": 165.07},
+    "shaft_imbalance": {"3200_0.40": 12.33, "600_0.10": 2.88, "1200_0.25": 2.04, "2400_0.60": 5.07, "3200_0.85": 9.73},
+    "misalignment": {"3200_0.40": 45.38, "600_0.10": 50.3, "1200_0.25": 48.37, "2400_0.60": 43.03, "3200_0.85": 39.43},
+    "mechanical_looseness": {"3200_0.40": 17.72, "600_0.10": 26.4, "1200_0.25": 19.18, "2400_0.60": 24.48, "3200_0.85": 14.39},
+    "transient_shock": {"3200_0.40": 1384.2, "600_0.10": 669.89, "1200_0.25": 733.62, "2400_0.60": 639.85, "3200_0.85": 1154.08}
+  },
+  "operating_envelope": {
+    "sparse_grid_points": 9,
+    "dense_grid_points": 30,
+    "interpolation_mean_z_error": 0.155,
+    "interpolation_max_z_error": 0.368,
+    "out_of_envelope_flagged": ["overspeed_highload_4200_1.20", "underspeed_300_0.05"],
+    "condition_normalized_variance_reduction_pct": 96.89
+  },
+  "artifacts": {
+    "design_doc": "reports/phase9_design.md",
+    "validation_md": "reports/phase9_validation.md",
+    "validation_json": "reports/phase9_validation.json",
+    "figures": [
+      "reports/phase9_figures/cross_seed_signal_comparison.svg",
+      "reports/phase9_figures/rpm_load_sensitivity_heatmap.svg",
+      "reports/phase9_figures/healthy_vs_fault_distributions.svg",
+      "reports/phase9_figures/operating_condition_envelope.svg",
+      "reports/phase9_figures/per_fault_separation.svg",
+      "reports/phase9_figures/noise_and_phase_analysis.svg"
+    ]
+  }
+}

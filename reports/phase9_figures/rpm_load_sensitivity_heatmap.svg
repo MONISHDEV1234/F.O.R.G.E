@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="440" viewBox="0 0 860 440">
+<rect width="860" height="440" fill="#ffffff"/>
+<text x="430.0" y="28" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#111">Operating-Condition Sensitivity Breakdown (R² & Normalized Ratios)</text>
+<text x="212" y="74.8" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">rpm__mean</text>
+<rect x="220.0" y="55.0" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="74.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="370.0" y="55.0" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="74.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="520.0" y="55.0" width="150.0" height="31.5" fill="rgb(255,254,254)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="74.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="670.0" y="55.0" width="150.0" height="31.5" fill="rgb(255,254,254)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="74.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="212" y="106.2" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">motor_current__mean</text>
+<rect x="220.0" y="86.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="106.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="86.5" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="106.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="86.5" width="150.0" height="31.5" fill="rgb(255,253,253)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="106.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.01</text>
+<rect x="670.0" y="86.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="106.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="212" y="137.8" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">feed_force__mean</text>
+<rect x="220.0" y="118.0" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="137.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="118.0" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="137.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="118.0" width="150.0" height="31.5" fill="rgb(255,252,252)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="137.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.01</text>
+<rect x="670.0" y="118.0" width="150.0" height="31.5" fill="rgb(255,254,254)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="137.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="212" y="169.2" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">cutting_force__mean</text>
+<rect x="220.0" y="149.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="169.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="149.5" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="169.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="149.5" width="150.0" height="31.5" fill="rgb(255,253,253)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="169.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.01</text>
+<rect x="670.0" y="149.5" width="150.0" height="31.5" fill="rgb(255,254,254)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="169.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="212" y="200.8" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">power_draw__mean</text>
+<rect x="220.0" y="181.0" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="200.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="181.0" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="200.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="181.0" width="150.0" height="31.5" fill="rgb(255,253,253)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="200.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.01</text>
+<rect x="670.0" y="181.0" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="200.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="212" y="232.2" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">tool_temp__mean</text>
+<rect x="220.0" y="212.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="232.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="212.5" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="232.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="212.5" width="150.0" height="31.5" fill="rgb(255,253,253)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="232.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.01</text>
+<rect x="670.0" y="212.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="232.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="212" y="263.8" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">motor_temp__mean</text>
+<rect x="220.0" y="244.0" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="263.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="244.0" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="263.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="244.0" width="150.0" height="31.5" fill="rgb(255,254,254)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="263.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="670.0" y="244.0" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="263.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="212" y="295.2" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">spindle_vib_rms__mean</text>
+<rect x="220.0" y="275.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="295.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="275.5" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="295.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="275.5" width="150.0" height="31.5" fill="rgb(255,253,253)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="295.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.01</text>
+<rect x="670.0" y="275.5" width="150.0" height="31.5" fill="rgb(255,215,215)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="295.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.20</text>
+<text x="212" y="326.8" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">spindle_vib_crest__mean</text>
+<rect x="220.0" y="307.0" width="150.0" height="31.5" fill="rgb(255,127,127)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="326.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.64</text>
+<rect x="370.0" y="307.0" width="150.0" height="31.5" fill="rgb(255,236,236)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="326.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.09</text>
+<rect x="520.0" y="307.0" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="326.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="670.0" y="307.0" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="326.8" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<text x="212" y="358.2" text-anchor="end" font-family="sans-serif" font-size="10" fill="#222">coolant_flow__mean</text>
+<rect x="220.0" y="338.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="295.0" y="358.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<rect x="370.0" y="338.5" width="150.0" height="31.5" fill="rgb(255,56,56)" stroke="#fff" stroke-width="1"/>
+<text x="445.0" y="358.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">1.00</text>
+<rect x="520.0" y="338.5" width="150.0" height="31.5" fill="rgb(255,244,244)" stroke="#fff" stroke-width="1"/>
+<text x="595.0" y="358.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.05</text>
+<rect x="670.0" y="338.5" width="150.0" height="31.5" fill="rgb(255,255,255)" stroke="#fff" stroke-width="1"/>
+<text x="745.0" y="358.2" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#111">0.00</text>
+<text x="295.0" y="388" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">RPM R²</text>
+<text x="445.0" y="388" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">Load R²</text>
+<text x="595.0" y="388" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">Seed/Std</text>
+<text x="745.0" y="388" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">Noise2x/Std</text>
+</svg>

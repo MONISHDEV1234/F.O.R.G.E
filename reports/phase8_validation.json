@@ -1,0 +1,95 @@
+{
+  "phase": 8,
+  "title": "Operating-Condition-Aware Anomaly Detection",
+  "date": "2026-12-02",
+  "verdict": "CONDITIONAL PASS",
+  "decision_rule_applied": "Section 11: Retained existing production implementation because no candidate eliminated continuous ramp false positives without calibration distortion or safety-rule violations.",
+  "production_code_modified": false,
+  "seeds": [42, 0, 1, 7, 99],
+  "pytest": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 123,
+    "failed": 0,
+    "warnings": 4,
+    "duration_seconds": 34.15
+  },
+  "root_cause_analysis": {
+    "classification": "Combination (E): insufficient single-point baseline coverage (B) + operating-condition distribution shift (C) + rate-of-change ramp sensitivity + multi-modal calibration distortion (A)",
+    "max_mean_abs_z_shift_load_025_to_090": {
+      "spindle": 100.73,
+      "drive_motor": 356.46,
+      "ball_screw": 380.43,
+      "coolant": 66.16,
+      "tool_holder": 202.27,
+      "electrical_cabinet": 195.1
+    },
+    "cross_seed_harmonic_phase_finding": {
+      "feature": "spindle_vib_crest__mean",
+      "operating_point": "3200 RPM, load=0.40",
+      "seed_42_mean": 2.0371,
+      "seed_42_sd": 0.0085,
+      "seed_7_mean": 1.7441,
+      "shift_sigma": 34.45
+    }
+  },
+  "ablation_results": {
+    "single_op_5_seeds": {
+      "nominal_fpr": 0.055,
+      "load_shift_fpr": 0.895,
+      "rpm_ramp_fpr": 0.950,
+      "inner_race_tpr": 0.995,
+      "misalignment_tpr": 0.985
+    },
+    "multi_op_5_seeds": {
+      "nominal_fpr": 0.000,
+      "load_shift_fpr": 0.805,
+      "rpm_ramp_fpr": 0.610,
+      "inner_race_tpr": 0.980,
+      "misalignment_tpr": 0.955
+    },
+    "pooled_sweep_seed_7": {
+      "nominal": {"m_plus_rate": 1.000, "mean_ema": 47.74, "max_ema": 48.79},
+      "load_shift": {"m_plus_rate": 1.000, "mean_ema": 47.77},
+      "rpm_ramp": {"m_plus_rate": 1.000, "mean_ema": 46.82},
+      "inner_race": {"m_plus_rate": 1.000, "mean_ema": 92.63},
+      "misalignment": {"m_plus_rate": 1.000, "mean_ema": 86.22}
+    },
+    "regime_bank_seed_42": {
+      "nominal": {"m_plus_rate": 0.000, "mean_ema": 23.00},
+      "high_load_0_85": {"m_plus_rate": 0.279, "mean_ema": 29.86},
+      "load_shift": {"m_plus_rate": 0.967, "mean_ema": 85.18},
+      "rpm_ramp": {"m_plus_rate": 0.984, "mean_ema": 86.65},
+      "inner_race": {"m_plus_rate": 0.975, "mean_ema": 91.29}
+    }
+  },
+  "retained_production_baseline_phase7_vs_phase8": {
+    "healthy_m_plus_fpr": {
+      "nominal_3200_0_4": {"mean": 0.0659, "std": 0.1003},
+      "low_rpm_1200": {"mean": 0.0941, "std": 0.1554},
+      "high_load_0_85": {"mean": 0.0729, "std": 0.1139},
+      "elevated_noise_2x": {"mean": 0.1153, "std": 0.1352},
+      "slow_drift": {"mean": 0.520, "std": 0.201},
+      "gradual_load_shift_transition": {"mean": 0.9344, "steady": 0.0},
+      "sudden_load_step_transition": {"mean": 0.9770, "steady": 0.0},
+      "rpm_ramp_transition": {"mean": 0.9672, "steady": 0.0}
+    },
+    "fault_detection": {
+      "inner_race": {"m_plus_tpr": 0.990, "o_plus_tpr": 0.955, "latency_m_pkts": 0.4, "recovery_pkts": 25.6},
+      "outer_race": {"m_plus_tpr": 0.990, "o_plus_tpr": 0.955, "latency_m_pkts": 0.4, "recovery_pkts": 25.6},
+      "ball_defect": {"m_plus_tpr": 0.990, "o_plus_tpr": 0.955, "latency_m_pkts": 0.4, "recovery_pkts": 25.6},
+      "shaft_imbalance": {"m_plus_tpr": 0.985, "o_plus_tpr": 0.945, "latency_m_pkts": 0.6, "recovery_pkts": 25.4},
+      "misalignment": {"m_plus_tpr": 0.985, "o_plus_tpr": 0.930, "latency_m_pkts": 0.6, "recovery_pkts": 24.8},
+      "mechanical_looseness": {"m_plus_tpr": 0.980, "o_plus_tpr": 0.945, "latency_m_pkts": 0.8, "recovery_pkts": 25.2},
+      "transient_shock": {"m_plus_tpr": 0.980, "o_plus_tpr": 0.910, "latency_m_pkts": 0.4, "recovery_pkts": 26.2}
+    }
+  },
+  "artifacts": {
+    "design_doc": "reports/phase8_design.md",
+    "validation_md": "reports/phase8_validation.md",
+    "validation_json": "reports/phase8_validation.json",
+    "figures": [
+      "reports/phase8_figures/root_cause_z_shifts.svg",
+      "reports/phase8_figures/strategy_ablation_comparison.svg"
+    ]
+  }
+}

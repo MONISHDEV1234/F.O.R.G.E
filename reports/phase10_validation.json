@@ -1,0 +1,266 @@
+{
+  "phase": 10,
+  "title": "Synthetic Signal Reproducibility",
+  "date": "2026-12-02",
+  "verdict": "PASS",
+  "cross_seed_3200_0_40": {
+    "coupled": {
+      "42": {
+        "crest_mean": 1.9288,
+        "rms_mean": 0.19412
+      },
+      "0": {
+        "crest_mean": 1.7802,
+        "rms_mean": 0.19386
+      },
+      "1": {
+        "crest_mean": 1.8516,
+        "rms_mean": 0.19378
+      },
+      "7": {
+        "crest_mean": 1.772,
+        "rms_mean": 0.19402
+      },
+      "99": {
+        "crest_mean": 1.8321,
+        "rms_mean": 0.19395
+      }
+    },
+    "noise_only": {
+      "42": {
+        "crest_mean": 1.9288,
+        "rms_mean": 0.19412
+      },
+      "0": {
+        "crest_mean": 1.9121,
+        "rms_mean": 0.19407
+      },
+      "1": {
+        "crest_mean": 1.8991,
+        "rms_mean": 0.19393
+      },
+      "7": {
+        "crest_mean": 1.9,
+        "rms_mean": 0.19378
+      },
+      "99": {
+        "crest_mean": 1.9223,
+        "rms_mean": 0.19368
+      }
+    },
+    "phase_only": {
+      "42": {
+        "crest_mean": 1.9288,
+        "rms_mean": 0.19412
+      },
+      "0": {
+        "crest_mean": 1.7844,
+        "rms_mean": 0.19363
+      },
+      "1": {
+        "crest_mean": 1.8777,
+        "rms_mean": 0.19361
+      },
+      "7": {
+        "crest_mean": 1.76,
+        "rms_mean": 0.19424
+      },
+      "99": {
+        "crest_mean": 1.838,
+        "rms_mean": 0.19411
+      }
+    },
+    "noise_only_crest_between_seed_std": 0.01181,
+    "phase_only_crest_between_seed_std": 0.06128
+  },
+  "grid_shape": [
+    5,
+    6,
+    5,
+    126
+  ],
+  "fault_severity_and_rpm": {
+    "inner_race": {
+      "sev_0.35_rpm_600": {
+        "max_cohen_d": 41.8,
+        "top_feature": "spindle_vib_rms__mean"
+      },
+      "sev_0.35_rpm_1200": {
+        "max_cohen_d": 34.06,
+        "top_feature": "axis_vib_rms__rms"
+      },
+      "sev_0.35_rpm_3200": {
+        "max_cohen_d": 63.12,
+        "top_feature": "spindle_vib_rms__mean"
+      },
+      "sev_0.85_rpm_600": {
+        "max_cohen_d": 63.58,
+        "top_feature": "motor_vib_rms__rms"
+      },
+      "sev_0.85_rpm_1200": {
+        "max_cohen_d": 40.86,
+        "top_feature": "spindle_vib_rms__max"
+      },
+      "sev_0.85_rpm_3200": {
+        "max_cohen_d": 84.57,
+        "top_feature": "spindle_vib_crest__rms"
+      }
+    },
+    "outer_race": {
+      "sev_0.35_rpm_600": {
+        "max_cohen_d": 68.26,
+        "top_feature": "spindle_vib_rms__mean"
+      },
+      "sev_0.35_rpm_1200": {
+        "max_cohen_d": 48.82,
+        "top_feature": "spindle_vib_rms__rms"
+      },
+      "sev_0.35_rpm_3200": {
+        "max_cohen_d": 41.34,
+        "top_feature": "spindle_vib_crest__rms"
+      },
+      "sev_0.85_rpm_600": {
+        "max_cohen_d": 88.12,
+        "top_feature": "spindle_vib_rms__rms"
+      },
+      "sev_0.85_rpm_1200": {
+        "max_cohen_d": 96.3,
+        "top_feature": "motor_vib_rms__rms"
+      },
+      "sev_0.85_rpm_3200": {
+        "max_cohen_d": 77.15,
+        "top_feature": "spindle_vib_crest__rms"
+      }
+    },
+    "ball_defect": {
+      "sev_0.35_rpm_600": {
+        "max_cohen_d": 94.42,
+        "top_feature": "spindle_vib_rms__mean"
+      },
+      "sev_0.35_rpm_1200": {
+        "max_cohen_d": 10.3,
+        "top_feature": "spindle_vib_rms__max"
+      },
+      "sev_0.35_rpm_3200": {
+        "max_cohen_d": 50.58,
+        "top_feature": "spindle_vib_rms__rms"
+      },
+      "sev_0.85_rpm_600": {
+        "max_cohen_d": 101.05,
+        "top_feature": "axis_vib_rms__mean"
+      },
+      "sev_0.85_rpm_1200": {
+        "max_cohen_d": 27.84,
+        "top_feature": "spindle_vib_rms__max"
+      },
+      "sev_0.85_rpm_3200": {
+        "max_cohen_d": 72.46,
+        "top_feature": "spindle_vib_rms__rms"
+      }
+    },
+    "shaft_imbalance": {
+      "sev_0.35_rpm_600": {
+        "max_cohen_d": 1.57,
+        "top_feature": "spindle_vib_rms__std"
+      },
+      "sev_0.35_rpm_1200": {
+        "max_cohen_d": 3.06,
+        "top_feature": "spindle_vib_rms__std"
+      },
+      "sev_0.35_rpm_3200": {
+        "max_cohen_d": 10.68,
+        "top_feature": "spindle_vib_rms__std"
+      },
+      "sev_0.85_rpm_600": {
+        "max_cohen_d": 2.6,
+        "top_feature": "spindle_vib_rms__std"
+      },
+      "sev_0.85_rpm_1200": {
+        "max_cohen_d": 3.08,
+        "top_feature": "spindle_vib_rms__std"
+      },
+      "sev_0.85_rpm_3200": {
+        "max_cohen_d": 18.89,
+        "top_feature": "tool_vib_rms__std"
+      }
+    },
+    "misalignment": {
+      "sev_0.35_rpm_600": {
+        "max_cohen_d": 26.16,
+        "top_feature": "motor_vib_rms__crest"
+      },
+      "sev_0.35_rpm_1200": {
+        "max_cohen_d": 18.09,
+        "top_feature": "motor_vib_rms__mean"
+      },
+      "sev_0.35_rpm_3200": {
+        "max_cohen_d": 17.25,
+        "top_feature": "motor_vib_rms__mean"
+      },
+      "sev_0.85_rpm_600": {
+        "max_cohen_d": 48.95,
+        "top_feature": "axis_vib_rms__max"
+      },
+      "sev_0.85_rpm_1200": {
+        "max_cohen_d": 47.12,
+        "top_feature": "axis_vib_rms__max"
+      },
+      "sev_0.85_rpm_3200": {
+        "max_cohen_d": 43.79,
+        "top_feature": "motor_vib_rms__mean"
+      }
+    },
+    "mechanical_looseness": {
+      "sev_0.35_rpm_600": {
+        "max_cohen_d": 8.09,
+        "top_feature": "spindle_vib_rms__crest"
+      },
+      "sev_0.35_rpm_1200": {
+        "max_cohen_d": 12.54,
+        "top_feature": "spindle_vib_rms__std"
+      },
+      "sev_0.35_rpm_3200": {
+        "max_cohen_d": 5.95,
+        "top_feature": "spindle_vib_crest__mean"
+      },
+      "sev_0.85_rpm_600": {
+        "max_cohen_d": 15.26,
+        "top_feature": "axis_vib_rms__mean"
+      },
+      "sev_0.85_rpm_1200": {
+        "max_cohen_d": 16.38,
+        "top_feature": "spindle_vib_rms__max"
+      },
+      "sev_0.85_rpm_3200": {
+        "max_cohen_d": 14.21,
+        "top_feature": "spindle_vib_rms__max"
+      }
+    },
+    "transient_shock": {
+      "sev_0.35_rpm_600": {
+        "max_cohen_d": 95.49,
+        "top_feature": "spindle_vib_rms__max"
+      },
+      "sev_0.35_rpm_1200": {
+        "max_cohen_d": 64.37,
+        "top_feature": "spindle_vib_rms__max"
+      },
+      "sev_0.35_rpm_3200": {
+        "max_cohen_d": 153.14,
+        "top_feature": "spindle_vib_rms__rms"
+      },
+      "sev_0.85_rpm_600": {
+        "max_cohen_d": 135.61,
+        "top_feature": "motor_vib_rms__max"
+      },
+      "sev_0.85_rpm_1200": {
+        "max_cohen_d": 128.8,
+        "top_feature": "motor_vib_rms__max"
+      },
+      "sev_0.85_rpm_3200": {
+        "max_cohen_d": 201.15,
+        "top_feature": "axis_vib_rms__rms"
+      }
+    }
+  }
+}

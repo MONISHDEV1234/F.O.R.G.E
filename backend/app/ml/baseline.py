@@ -33,7 +33,7 @@ log = logging.getLogger("forge.ml.baseline")
 
 EMA_ALPHA = 0.25
 ALERT_COOLDOWN_S = 60.0
-MIN_TRAIN_WINDOWS = 5
+MIN_TRAIN_WINDOWS = 150
 
 
 @dataclass
@@ -66,22 +66,33 @@ class MachineBaselineEngine:
     """Thread-safe manager for all machines' per-part ML pipelines."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._registry_lock = threading.Lock()
+        self._machine_locks: dict[str, threading.RLock] = {}
         self._machines: dict[str, dict[str, PartRuntime]] = {}
 
+    def _lock_for(self, machine_id: str) -> threading.RLock:
+        with self._registry_lock:
+            lk = self._machine_locks.get(machine_id)
+            if lk is None:
+                lk = threading.RLock()
+                self._machine_locks[machine_id] = lk
+            return lk
+
     def _ensure_machine(self, machine_id: str, machine_type: str = "cnc_mill") -> dict[str, PartRuntime]:
-        if machine_id not in self._machines:
-            spec = load_machine_spec(machine_type)
-            parts: dict[str, PartRuntime] = {}
-            for p in spec.parts:
-                rt = PartRuntime(spec=p)
-                if p.data_source == "hust_bearing" and len(p.sensors) == 19:
-                    rt.feature_names = list(p.sensors)
-                else:
-                    rt.feature_names = feature_names_for_sensors(p.sensors)
-                parts[p.id] = rt
-            self._machines[machine_id] = parts
-        return self._machines[machine_id]
+        parts = self._machines.get(machine_id)
+        if parts is not None:
+            return parts
+        spec = load_machine_spec(machine_type)
+        parts = {}
+        for p in spec.parts:
+            rt = PartRuntime(spec=p)
+            if p.data_source == "hust_bearing" and len(p.sensors) == 19:
+                rt.feature_names = list(p.sensors)
+            else:
+                rt.feature_names = feature_names_for_sensors(p.sensors)
+            parts[p.id] = rt
+        with self._registry_lock:
+            return self._machines.setdefault(machine_id, parts)
 
     def process_packet(
         self,
@@ -99,7 +110,7 @@ class MachineBaselineEngine:
         features, uses the exact 19-feature vector directly (matching the
         benchmarked model; no 7-stat rolling expansion).
         """
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._ensure_machine(machine_id, machine_type)
             for part_id, rt in parts.items():
                 if rt.hust_override or rt.replay_override_kind is not None:
@@ -132,10 +143,11 @@ class MachineBaselineEngine:
 
                 rt.feature_names = feat_names
 
+                min_windows = min(MIN_TRAIN_WINDOWS, max(5, settings.baseline_warmup_samples - 5))
                 if baseline_state == "collecting" or not rt.detector.fitted:
                     rt.train_windows.append(feat_vec)
                     rt.namur = NAMUR_DEFINITIONS["C"]
-                    if baseline_state != "collecting" and len(rt.train_windows) >= MIN_TRAIN_WINDOWS:
+                    if baseline_state != "collecting" and len(rt.train_windows) >= min_windows:
                         X_h = np.stack(rt.train_windows, axis=0)
                         rt.detector.fit(X_h, feature_names=rt.feature_names)
                         rt.risk_raw = 10.0
@@ -166,42 +178,52 @@ class MachineBaselineEngine:
 
     def fit_machine_baselines(self, machine_id: str, machine_type: str = "cnc_mill") -> bool:
         """
-        Fit each part's Isolation Forest on its collected healthy windows.
-        Returns True if at least one part was fitted.
+        Fit eligible parts on healthy windows.
+        Returns True only when every active part (that has received data) has a fitted detector.
         """
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._ensure_machine(machine_id, machine_type)
-            fitted_any = False
+            min_windows = min(MIN_TRAIN_WINDOWS, max(5, settings.baseline_warmup_samples - 5))
+
             for part_id, rt in parts.items():
+                if rt.detector.fitted:
+                    continue
+
                 if rt.hust_override or rt.replay_override_kind is not None:
                     continue
-                if len(rt.train_windows) >= MIN_TRAIN_WINDOWS:
+
+                if len(rt.train_windows) >= min_windows:
                     X_healthy = np.stack(rt.train_windows, axis=0)
                     rt.detector.fit(X_healthy, feature_names=rt.feature_names)
                     rt.risk_raw = 10.0
                     rt.risk_ema = 10.0
                     rt.namur = map_namur(rt.risk_ema, baseline_state="active")
-                    fitted_any = True
                     log.info(
                         "Fitted IsolationForest for %s/%s on %d healthy windows",
                         machine_id, part_id, len(rt.train_windows),
                     )
                 else:
                     log.warning(
-                        "Part %s/%s has only %d windows (<%d); keeping Check Function",
-                        machine_id, part_id, len(rt.train_windows), MIN_TRAIN_WINDOWS,
+                        "Part %s/%s has only %d windows (<%d); waiting for more healthy data",
+                        machine_id, part_id, len(rt.train_windows), min_windows,
                     )
-            return fitted_any
+
+            active_parts = [
+                rt for rt in parts.values()
+                if rt.last_ts > 0.0 or rt.train_windows or rt.hust_override or rt.replay_override_kind is not None
+            ]
+            return bool(active_parts) and all(rt.detector.fitted for rt in active_parts)
 
     def reset_machine(self, machine_id: str, machine_type: str = "cnc_mill") -> None:
         """Clear models and buffers so the machine re-learns baseline from scratch."""
-        with self._lock:
-            self._machines.pop(machine_id, None)
+        with self._lock_for(machine_id):
+            with self._registry_lock:
+                self._machines.pop(machine_id, None)
             self._ensure_machine(machine_id, machine_type)
 
     def fit_hust_spindle(self, machine_id: str, X_healthy: np.ndarray, feature_names: list[str]) -> None:
         """Fit a machine's 'spindle' part directly on 19-feature HUST healthy windows."""
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._ensure_machine(machine_id, "cnc_mill")
             rt = parts.get("spindle")
             if rt is None:
@@ -225,7 +247,7 @@ class MachineBaselineEngine:
         raw_window: np.ndarray | None = None,
     ) -> None:
         """Score one 19-feature HUST window on a machine's 'spindle' part."""
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._ensure_machine(machine_id, "cnc_mill")
             rt = parts.get("spindle")
             if rt is None or not rt.detector.fitted:
@@ -267,7 +289,7 @@ class MachineBaselineEngine:
         kind: str = "real_replay",
     ) -> None:
         """Fit a machine's part directly on healthy replay windows (HUST, MaFaulDa, or AI4I)."""
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._ensure_machine(machine_id, "cnc_mill")
             rt = parts.get(part_id)
             if rt is None:
@@ -295,7 +317,7 @@ class MachineBaselineEngine:
         fault_mode: str | None = None,
     ) -> None:
         """Score one replay window on a machine's part."""
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._ensure_machine(machine_id, "cnc_mill")
             rt = parts.get(part_id)
             if rt is None or not rt.detector.fitted:
@@ -330,7 +352,7 @@ class MachineBaselineEngine:
 
     def clear_part_replay(self, machine_id: str, part_id: str) -> None:
         """Release replay override on a part so it returns to simulated telemetry."""
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._machines.get(machine_id, {})
             rt = parts.get(part_id)
             if rt is not None:
@@ -350,7 +372,7 @@ class MachineBaselineEngine:
 
     def set_machine_fault_mode(self, machine_id: str, part_faults: dict[str, str | None]) -> None:
         """Annotate active fault_mode per part for recommendation lookup."""
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._machines.get(machine_id, {})
             for pid, rt in parts.items():
                 if pid in part_faults:
@@ -361,12 +383,12 @@ class MachineBaselineEngine:
         self.clear_part_replay(machine_id, "spindle")
 
     def get_machine_summary(self, machine_id: str, baseline_state: str) -> dict:
-        with self._lock:
+        with self._lock_for(machine_id):
             self._ensure_machine(machine_id)
             return self._build_machine_summary_locked(machine_id, baseline_state)
 
     def get_part_detail(self, machine_id: str, part_id: str, baseline_state: str) -> dict | None:
-        with self._lock:
+        with self._lock_for(machine_id):
             parts = self._ensure_machine(machine_id)
             rt = parts.get(part_id)
             if rt is None:
@@ -450,7 +472,7 @@ class MachineBaselineEngine:
         Never claims a confirmed fault type; for fft_band_4 deviations, uses the
         prescribed housing-inspection wording.
         """
-        if baseline_state == "collecting" or not rt.detector.fitted:
+        if not rt.detector.fitted or (baseline_state == "collecting" and not rt.hust_override and rt.replay_override_kind is None):
             return f"Collecting healthy baseline windows ({len(rt.train_windows)} windows collected)."
         if rt.namur.code == "N":
             return f"Operating within learned healthy baseline (risk index {rt.risk_ema:.1f}/100)."
@@ -512,7 +534,30 @@ class MachineBaselineEngine:
             "fault_type_hint": rt.fault_type_hint,
         }
         template = self._template_explanation(rt, baseline_state)
-        key = json.dumps({"evidence": evidence, "template": template}, sort_keys=True, default=str)
+
+        # Healthy or still-collecting parts need no LLM call.
+        if not rt.detector.fitted or (baseline_state == "collecting" and not rt.hust_override and rt.replay_override_kind is None) or rt.namur.code == "N":
+            rt.explanation_cache = {"text": template, "source": "template"}
+            rt.explanation_cache_key = ""
+            return dict(rt.explanation_cache)
+
+        # Cache by diagnosis, not continuously changing risk/z-score values.
+        diagnosis = {
+            "part_id": rt.spec.id,
+            "namur_state": rt.namur.code,
+            "data_source": data_source,
+            "features": [
+                {
+                    "group": item["group"],
+                    "feature": item["feature"],
+                    "direction": item["direction"],
+                }
+                for item in top
+            ],
+            "fault_type_hint": rt.fault_type_hint,
+        }
+        key = json.dumps(diagnosis, sort_keys=True, default=str)
+
         if key != rt.explanation_cache_key or rt.explanation_cache is None:
             try:
                 output = generate_explanation(evidence, template_text=template)
@@ -520,6 +565,7 @@ class MachineBaselineEngine:
             except Exception:
                 rt.explanation_cache = {"text": template, "source": "template"}
             rt.explanation_cache_key = key
+
         return dict(rt.explanation_cache)
 
     def _part_to_dict(self, rt: PartRuntime, baseline_state: str, machine_id: str = "") -> dict:
@@ -546,7 +592,9 @@ class MachineBaselineEngine:
             scales = rt.detector.scaler.scale_
             name_to_idx = {fn: i for i, fn in enumerate(rt.feature_names)}
             for s_name, s_val in list(rt.latest_sensors.items())[:8]:
-                idx = name_to_idx.get(f"{s_name}_mean")
+                idx = name_to_idx.get(f"{s_name}__mean")
+                if idx is None:
+                    idx = name_to_idx.get(f"{s_name}_mean")
                 if idx is None:
                     idx = name_to_idx.get(s_name)
                 if idx is not None and idx < len(means):

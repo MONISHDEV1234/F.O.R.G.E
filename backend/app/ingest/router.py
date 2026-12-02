@@ -93,7 +93,7 @@ def ingest(
         )
     if is_hard_ooo:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Timestamp {packet.ts} is too far out of order for machine {packet.machine_id}",
         )
 
@@ -105,13 +105,16 @@ def ingest(
 
     # ── Persist telemetry ─────────────────────────────────────────────────────
     # Group channels by part for efficient storage
-    for ch, val in packet.channels.items():
-        part_id = _resolve_part(packet.machine_id, ch)
-        execute(
-            "INSERT INTO telemetry (machine_id, part_id, ts, channel, value) VALUES (?,?,?,?,?)",
-            (packet.machine_id, part_id, packet.ts, ch, val),
-        )
-    get_conn().commit()
+    rows = [
+        (packet.machine_id, _resolve_part(packet.machine_id, ch), packet.ts, ch, val)
+        for ch, val in packet.channels.items()
+    ]
+    conn = get_conn()
+    conn.executemany(
+        "INSERT INTO telemetry (machine_id, part_id, ts, channel, value) VALUES (?,?,?,?,?)",
+        rows,
+    )
+    conn.commit()
 
     # ── Update machine baseline progress & ML scoring ────────────────────────
     updated_state = record_ingest(packet.machine_id, ts=packet.ts, channels=packet.channels)

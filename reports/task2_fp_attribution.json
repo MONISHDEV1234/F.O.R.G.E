@@ -1,0 +1,215 @@
+{
+  "gradual_load_shift": {
+    "eval_steps": 88,
+    "per_part_m_plus_fpr_pct": {
+      "spindle": 73.86,
+      "drive_motor": 79.55,
+      "ball_screw": 72.73,
+      "coolant": 63.64,
+      "tool_holder": 76.14,
+      "electrical_cabinet": 77.27
+    },
+    "per_part_max_ema": {
+      "spindle": 84.03,
+      "drive_motor": 99.06,
+      "ball_screw": 97.03,
+      "coolant": 88.58,
+      "tool_holder": 98.27,
+      "electrical_cabinet": 98.04
+    },
+    "top_10_contributing_features": [
+      {
+        "part": "coolant",
+        "feature": "coolant_temp__max",
+        "mean_abs_z": 291308.25
+      },
+      {
+        "part": "electrical_cabinet",
+        "feature": "power_draw__min",
+        "mean_abs_z": 102741.75
+      },
+      {
+        "part": "tool_holder",
+        "feature": "tool_vib_rms__max",
+        "mean_abs_z": 10596.68
+      },
+      {
+        "part": "ball_screw",
+        "feature": "position_error__min",
+        "mean_abs_z": 292.39
+      },
+      {
+        "part": "drive_motor",
+        "feature": "motor_temp__rms",
+        "mean_abs_z": 123.35
+      },
+      {
+        "part": "drive_motor",
+        "feature": "motor_temp__mean",
+        "mean_abs_z": 121.1
+      },
+      {
+        "part": "drive_motor",
+        "feature": "motor_current__max",
+        "mean_abs_z": 110.99
+      },
+      {
+        "part": "drive_motor",
+        "feature": "motor_temp__std",
+        "mean_abs_z": 97.7
+      },
+      {
+        "part": "electrical_cabinet",
+        "feature": "power_draw__std",
+        "mean_abs_z": 79.77
+      },
+      {
+        "part": "ball_screw",
+        "feature": "feed_force__rms",
+        "mean_abs_z": 74.93
+      }
+    ]
+  },
+  "rpm_ramp": {
+    "eval_steps": 88,
+    "per_part_m_plus_fpr_pct": {
+      "spindle": 80.68,
+      "drive_motor": 0.0,
+      "ball_screw": 0.0,
+      "coolant": 0.0,
+      "tool_holder": 0.0,
+      "electrical_cabinet": 0.0
+    },
+    "per_part_max_ema": {
+      "spindle": 94.39,
+      "drive_motor": 19.6,
+      "ball_screw": 18.57,
+      "coolant": 16.39,
+      "tool_holder": 24.05,
+      "electrical_cabinet": 8.97
+    },
+    "top_10_contributing_features": [
+      {
+        "part": "coolant",
+        "feature": "coolant_temp__max",
+        "mean_abs_z": 16087.06
+      },
+      {
+        "part": "tool_holder",
+        "feature": "tool_vib_rms__max",
+        "mean_abs_z": 11184.25
+      },
+      {
+        "part": "electrical_cabinet",
+        "feature": "power_draw__min",
+        "mean_abs_z": 4349.63
+      },
+      {
+        "part": "spindle",
+        "feature": "rpm__rms",
+        "mean_abs_z": 1082.28
+      },
+      {
+        "part": "spindle",
+        "feature": "rpm__mean",
+        "mean_abs_z": 1003.74
+      },
+      {
+        "part": "spindle",
+        "feature": "rpm__std",
+        "mean_abs_z": 841.69
+      },
+      {
+        "part": "spindle",
+        "feature": "rpm__max",
+        "mean_abs_z": 616.06
+      },
+      {
+        "part": "spindle",
+        "feature": "rpm__crest",
+        "mean_abs_z": 195.91
+      },
+      {
+        "part": "spindle",
+        "feature": "rpm__min",
+        "mean_abs_z": 90.61
+      },
+      {
+        "part": "spindle",
+        "feature": "rpm__roc",
+        "mean_abs_z": 16.73
+      }
+    ]
+  },
+  "slow_drift_0_15_min": {
+    "eval_steps": 128,
+    "per_part_m_plus_fpr_pct": {
+      "spindle": 53.12,
+      "drive_motor": 0.0,
+      "ball_screw": 0.0,
+      "coolant": 0.0,
+      "tool_holder": 0.0,
+      "electrical_cabinet": 0.0
+    },
+    "per_part_max_ema": {
+      "spindle": 71.97,
+      "drive_motor": 16.9,
+      "ball_screw": 31.82,
+      "coolant": 16.39,
+      "tool_holder": 25.32,
+      "electrical_cabinet": 8.97
+    },
+    "top_10_contributing_features": [
+      {
+        "part": "coolant",
+        "feature": "coolant_temp__max",
+        "mean_abs_z": 19784.63
+      },
+      {
+        "part": "electrical_cabinet",
+        "feature": "power_draw__min",
+        "mean_abs_z": 6730.2
+      },
+      {
+        "part": "tool_holder",
+        "feature": "tool_vib_rms__max",
+        "mean_abs_z": 2801.33
+      },
+      {
+        "part": "spindle",
+        "feature": "spindle_vib_rms__min",
+        "mean_abs_z": 62.31
+      },
+      {
+        "part": "ball_screw",
+        "feature": "position_error__min",
+        "mean_abs_z": 19.22
+      },
+      {
+        "part": "spindle",
+        "feature": "spindle_vib_rms__rms",
+        "mean_abs_z": 6.65
+      },
+      {
+        "part": "spindle",
+        "feature": "spindle_vib_rms__mean",
+        "mean_abs_z": 6.57
+      },
+      {
+        "part": "tool_holder",
+        "feature": "cutting_force__min",
+        "mean_abs_z": 6.36
+      },
+      {
+        "part": "spindle",
+        "feature": "spindle_vib_rms__max",
+        "mean_abs_z": 5.4
+      },
+      {
+        "part": "ball_screw",
+        "feature": "axis_vib_rms__mean",
+        "mean_abs_z": 5.35
+      }
+    ]
+  }
+}

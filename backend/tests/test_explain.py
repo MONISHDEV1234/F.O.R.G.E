@@ -199,3 +199,95 @@ class TestExplanationChain:
         assert generate_explanation(SAMPLE_EVIDENCE, local_fn=lambda _e: good, gemini_fn=lambda _e: None).source == "local_llm"
         assert generate_explanation(SAMPLE_EVIDENCE, local_fn=lambda _e: None, gemini_fn=lambda _e: good).source == "gemini"
         assert generate_explanation(SAMPLE_EVIDENCE, local_fn=lambda _e: None, gemini_fn=lambda _e: None).source == "template"
+
+
+class TestAdversarialValidatorRegressions:
+    LOW_Z_EVIDENCE = {
+        "part": {"id": "spindle", "label": "Spindle & Bearings"},
+        "namur": {"state": "M", "label": "Maintenance Required"},
+        "risk_index": "38.5/100",
+        "top_feature_groups": [
+            {"group": "fft_band", "feature": "fft_band_4_10000-25600Hz", "z_score": -3.25, "direction": "low"},
+        ],
+        "data_source": "replay",
+        "fault_type_hint": None,
+    }
+
+    def test_rejects_low_z_described_as_high_and_accepts_low(self):
+        bad_dir = json.dumps({
+            "summary": "Spindle & Bearings maintenance required; fft_band_4_10000-25600Hz is elevated above baseline.",
+            "likely_cause": "fft_band_4_10000-25600Hz deviated high.",
+            "recommended_action": "Inspect spindle & bearings.",
+            "confidence_note": "NAMUR M; heuristic risk index 38.5/100.",
+        })
+        res = validate_explanation(self.LOW_Z_EVIDENCE, bad_dir)
+        assert res.valid is False
+        assert "direction_contradiction" in res.reason
+
+        bad_sign = json.dumps({
+            "summary": "Spindle & Bearings maintenance required; fft_band_4_10000-25600Hz z=+3.25.",
+            "likely_cause": "fft_band_4_10000-25600Hz is low.",
+            "recommended_action": "Inspect spindle & bearings.",
+            "confidence_note": "NAMUR M; risk index 38.5/100.",
+        })
+        res_sign = validate_explanation(self.LOW_Z_EVIDENCE, bad_sign)
+        assert res_sign.valid is False
+        assert "flipped_z_sign" in res_sign.reason
+
+        good_low = json.dumps({
+            "summary": "Spindle & Bearings maintenance required; fft_band_4_10000-25600Hz is low (z=-3.25).",
+            "likely_cause": "fft_band_4_10000-25600Hz is below baseline.",
+            "recommended_action": "Inspect spindle & bearings.",
+            "confidence_note": "NAMUR M; heuristic risk index 38.5/100.",
+        })
+        assert validate_explanation(self.LOW_Z_EVIDENCE, good_low).valid is True
+
+    def test_rejects_high_z_described_as_low(self):
+        bad = json.dumps({
+            "summary": "Test Bearing failure; fft_band_4_10000-25600Hz dropped below baseline.",
+            "likely_cause": "fft_band_4_10000-25600Hz decreased.",
+            "recommended_action": "Inspect bearing housing.",
+            "confidence_note": "NAMUR F; risk index 96.2/100.",
+        })
+        res = validate_explanation(SAMPLE_EVIDENCE, bad)
+        assert res.valid is False
+        assert "direction_contradiction:high_as_low" in res.reason
+
+    def test_rejects_healthy_described_as_failure(self):
+        healthy_ev = {
+            "part": {"id": "spindle", "label": "Spindle & Bearings"},
+            "namur": {"state": "N", "label": "Normal"},
+            "risk_index": "18.0/100",
+            "top_feature_groups": [],
+            "fault_type_hint": None,
+        }
+        bad = json.dumps({
+            "summary": "Spindle & Bearings is in a critical failure state.",
+            "likely_cause": "Severe fault.",
+            "recommended_action": "Shut down immediately.",
+            "confidence_note": "NAMUR N; risk index 18.0/100.",
+        })
+        res = validate_explanation(healthy_ev, bad)
+        assert res.valid is False
+        assert "severity_contradiction:claims_failure_on_N" in res.reason
+
+    def test_rejects_unsupported_physical_cause_and_risk_percentage(self):
+        bad_cause = json.dumps({
+            "summary": "Test Bearing failure; fft_band_4_10000-25600Hz is high.",
+            "likely_cause": "Likely due to bearing wear and poor lubrication.",
+            "recommended_action": "Inspect bearing housing.",
+            "confidence_note": "NAMUR F; risk index 96.2/100.",
+        })
+        res_cause = validate_explanation(SAMPLE_EVIDENCE, bad_cause)
+        assert res_cause.valid is False
+        assert "unsupported_physical_cause" in res_cause.reason
+
+        bad_pct = json.dumps({
+            "summary": "Test Bearing failure; fft_band_4_10000-25600Hz is high with 96.2% risk.",
+            "likely_cause": "fft_band_4_10000-25600Hz deviated high.",
+            "recommended_action": "Inspect bearing housing.",
+            "confidence_note": "NAMUR F.",
+        })
+        res_pct = validate_explanation(SAMPLE_EVIDENCE, bad_pct)
+        assert res_pct.valid is False
+        assert "risk_described_as_percentage" in res_pct.reason

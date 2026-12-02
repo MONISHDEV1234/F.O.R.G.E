@@ -1,0 +1,209 @@
+{
+  "phase": 11,
+  "title": "Evidence-Based Detection Improvements",
+  "date": "2026-12-02",
+  "verdict": "CONDITIONAL PASS",
+  "decision": "Retained existing production scoring (PartIsolationForest + EMA_ALPHA=0.25 + NAMUR 35/55/80) per Phase 8/11 safety rules; no safe threshold or scoring change eliminated continuous ramp FPs without risking fault suppression.",
+  "seeds": [
+    42,
+    0,
+    1,
+    7,
+    99
+  ],
+  "healthy_revalidation": {
+    "nominal_3200_0.40": {
+      "m_plus_fpr_mean_pct": 3.64,
+      "m_plus_fpr_std_pct": 6.2,
+      "o_plus_fpr_mean_pct": 0.0,
+      "mean_ema": 20.67
+    },
+    "low_rpm_1200_0.40": {
+      "m_plus_fpr_mean_pct": 0.45,
+      "m_plus_fpr_std_pct": 0.91,
+      "o_plus_fpr_mean_pct": 0.0,
+      "mean_ema": 18.93
+    },
+    "high_load_3200_0.85": {
+      "m_plus_fpr_mean_pct": 3.41,
+      "m_plus_fpr_std_pct": 5.75,
+      "o_plus_fpr_mean_pct": 0.0,
+      "mean_ema": 19.95
+    },
+    "gradual_load_shift": {
+      "m_plus_fpr_mean_pct": 78.86,
+      "m_plus_fpr_std_pct": 1.16,
+      "o_plus_fpr_mean_pct": 76.59,
+      "mean_ema": 77.03
+    },
+    "rpm_ramp": {
+      "m_plus_fpr_mean_pct": 80.91,
+      "m_plus_fpr_std_pct": 0.45,
+      "o_plus_fpr_mean_pct": 77.95,
+      "mean_ema": 67.96
+    }
+  },
+  "fault_revalidation": {
+    "inner_race": {
+      "3200_0.40": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      },
+      "1200_0.25": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      },
+      "3200_0.85": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      }
+    },
+    "outer_race": {
+      "3200_0.40": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      },
+      "1200_0.25": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      },
+      "3200_0.85": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      }
+    },
+    "ball_defect": {
+      "3200_0.40": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      },
+      "1200_0.25": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      },
+      "3200_0.85": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      }
+    },
+    "shaft_imbalance": {
+      "3200_0.40": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 92.68,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      },
+      "1200_0.25": {
+        "m_plus_tpr_mean_pct": 97.07,
+        "m_plus_tpr_std_pct": 0.98,
+        "o_plus_tpr_mean_pct": 91.22,
+        "latency_m_pkts_mean": 1.2,
+        "recovery_n_pkts_mean": 53.4
+      },
+      "3200_0.85": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 92.2,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      }
+    },
+    "misalignment": {
+      "3200_0.40": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 92.2,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      },
+      "1200_0.25": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 91.71,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      },
+      "3200_0.85": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 92.2,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      }
+    },
+    "mechanical_looseness": {
+      "3200_0.40": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 93.66,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      },
+      "1200_0.25": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 93.17,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      },
+      "3200_0.85": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 92.68,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      }
+    },
+    "transient_shock": {
+      "3200_0.40": {
+        "m_plus_tpr_mean_pct": 98.05,
+        "m_plus_tpr_std_pct": 0.98,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 0.8,
+        "recovery_n_pkts_mean": 54.0
+      },
+      "1200_0.25": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 53.8
+      },
+      "3200_0.85": {
+        "m_plus_tpr_mean_pct": 97.56,
+        "m_plus_tpr_std_pct": 0.0,
+        "o_plus_tpr_mean_pct": 95.12,
+        "latency_m_pkts_mean": 1.0,
+        "recovery_n_pkts_mean": 54.0
+      }
+    }
+  }
+}

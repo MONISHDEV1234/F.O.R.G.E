@@ -1,0 +1,37 @@
+{
+  "project": "FORGE ML Extras",
+  "version": "4.0.0",
+  "date": "2026-12-02",
+  "final_verdict": "CONDITIONAL PASS",
+  "epistemic_scope": {
+    "software_functionality_validated": true,
+    "synthetic_signal_validation": true,
+    "performance_demonstrated": "Sustained 30 Hz aggregate (1x30 Hz = 29.74 pps, 3x10 Hz = 29.79 pps); 37.86-43.82 pps aggregate ceiling under 50-150 Hz offered load with 0 dropped packets",
+    "database_reliability_demonstrated": "10-minute isolated DB run: 535,428 raw rows @ 49.5 pps, 0 lock errors, max 18.16 MB DB / 5.36 MB WAL, max retention 117.47 ms",
+    "security_controls_verified": "SEC-01..SEC-05 + JWT >=32-byte secret policy + /api/auth/login rate limiting verified (not a formal security certification)",
+    "physical_validation_performed": false
+  },
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 152,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 0,
+    "duration_seconds": 50.00
+  },
+  "sustained_60s_per_machine_benchmark": [
+    {"machines": 1, "per_machine_hz": 10.0, "agg_hz": 10.0, "expected": 600, "accepted": 600, "persisted_rows": 10800, "agg_pps": 9.96, "per_m_pps": 9.96, "gen_s": 60.23, "drain_s": 0.02, "q_after_gen": 0, "p95_ms": 35.48, "errors": 0},
+    {"machines": 3, "per_machine_hz": 10.0, "agg_hz": 30.0, "expected": 1800, "accepted": 1800, "persisted_rows": 32400, "agg_pps": 29.79, "per_m_pps": 9.93, "gen_s": 60.42, "drain_s": 0.00, "q_after_gen": 0, "p95_ms": 124.28, "errors": 0},
+    {"machines": 5, "per_machine_hz": 10.0, "agg_hz": 50.0, "expected": 3000, "accepted": 3000, "persisted_rows": 54000, "agg_pps": 43.82, "per_m_pps": 8.76, "gen_s": 62.62, "drain_s": 5.84, "q_after_gen": 237, "p95_ms": 225.10, "errors": 0},
+    {"machines": 1, "per_machine_hz": 30.0, "agg_hz": 30.0, "expected": 1800, "accepted": 1800, "persisted_rows": 32400, "agg_pps": 29.74, "per_m_pps": 29.74, "gen_s": 60.53, "drain_s": 0.00, "q_after_gen": 0, "p95_ms": 37.15, "errors": 0},
+    {"machines": 3, "per_machine_hz": 30.0, "agg_hz": 90.0, "expected": 5400, "accepted": 5400, "persisted_rows": 97200, "agg_pps": 37.86, "per_m_pps": 12.62, "gen_s": 136.08, "drain_s": 6.56, "q_after_gen": 255, "p95_ms": 174.73, "errors": 0},
+    {"machines": 5, "per_machine_hz": 30.0, "agg_hz": 150.0, "expected": 9000, "accepted": 9000, "persisted_rows": 162000, "agg_pps": 42.34, "per_m_pps": 8.47, "gen_s": 206.69, "drain_s": 5.87, "q_after_gen": 252, "p95_ms": 373.63, "errors": 0}
+  ],
+  "fault_detection_5_seeds": {
+    "nominal_3200_0_40_m_plus_tpr_pct": "97.56–98.05",
+    "low_rpm_1200_0_25_m_plus_tpr_pct": "97.07–97.56",
+    "high_load_3200_0_85_m_plus_tpr_pct": "97.56",
+    "steady_healthy_m_plus_fpr_pct": "0.45–3.64",
+    "transition_ramp_m_plus_fpr_pct": "78.86–80.91"
+  }
+}

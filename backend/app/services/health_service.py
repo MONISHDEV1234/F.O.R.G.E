@@ -93,7 +93,8 @@ def record_ingest(
             machine_type=machine_type,
         )
 
-    if prev_state == "collecting" and current_state == "trained":
+    # Retry while trained: some parts may need additional healthy windows.
+    if current_state == "trained":
         if baseline_engine.fit_machine_baselines(machine_id, machine_type):
             set_machine_active(machine_id)
             result["baseline_state"] = "active"
@@ -117,3 +118,33 @@ def set_machine_active(machine_id: str) -> None:
             commit=True,
         )
         log.info("Machine '%s' is now active (ML models trained)", machine_id)
+
+def reset_baselines_after_restart() -> None:
+    """
+    In-memory ML detectors do not survive a backend restart.
+    Reset registered machines so they collect a fresh healthy baseline.
+    """
+    from app.core.db import fetchall
+    from app.ml.baseline import baseline_engine
+
+    rows = fetchall("SELECT machine_id, machine_type FROM machine_registry")
+
+    # Clear health cache and persisted baseline progress.
+    with _lock:
+        _cache.clear()
+        execute(
+            "UPDATE machine_registry SET baseline_state='collecting', baseline_pct=0.0",
+            commit=True,
+        )
+
+    # Reset each in-memory model outside the health-service lock.
+    for row in rows:
+        baseline_engine.reset_machine(
+            row["machine_id"],
+            row["machine_type"] or "cnc_mill",
+        )
+
+    log.info(
+        "Reset baseline state for %d registered machines after backend restart",
+        len(rows),
+    )

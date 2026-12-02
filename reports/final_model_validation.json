@@ -1,0 +1,137 @@
+{
+  "project": "FORGE ML Extras",
+  "project_dir": "/home/dark/Documents/FORGE/forge-ml-extras",
+  "branch": "ml-extras",
+  "date": "2026-12-02",
+  "verdict": "CONDITIONAL PASS",
+  "environment": {
+    "python": "3.14.8",
+    "backend_url": "http://127.0.0.1:8000",
+    "llama_cpp_url": "http://127.0.0.1:8080",
+    "configured_model": "qwen2.5-3b-instruct",
+    "gguf_file": "models/qwen2.5-3b-instruct-q4_k_m.gguf",
+    "forge_explain_llm": "1",
+    "forge_explain_provider": "llama.cpp"
+  },
+  "dataset_integrity": {
+    "hust_npz": "data/processed/hust_features.npz",
+    "data_nature": "real_recorded_accelerometer",
+    "n_features": 19,
+    "nan_count": 0,
+    "inf_count": 0,
+    "baseline_files": ["N600.mat", "N602.mat"],
+    "heldout_healthy_file": "N604.mat",
+    "fault_test_files": ["I604.mat", "O604.mat", "B604.mat"],
+    "window_counts": {
+      "N600.mat": 199,
+      "N602.mat": 199,
+      "N604.mat": 199,
+      "I604.mat": 199,
+      "O604.mat": 199,
+      "B604.mat": 148
+    },
+    "baseline_heldout_duplicate_rows": 0,
+    "mafaulda_available": false,
+    "ai4i_available": true
+  },
+  "offline_model_validation": {
+    "fit_windows": 398,
+    "fit_time_ms": 443.77,
+    "ema_alpha": 0.25,
+    "healthy_heldout_n604": {
+      "n": 199,
+      "raw_mean": 20.14,
+      "raw_median": 16.82,
+      "raw_min": 6.2,
+      "raw_max": 71.03,
+      "ema_mean": 20.0,
+      "ema_median": 18.47,
+      "ema_p95": 31.2,
+      "ema_max": 43.3,
+      "fpr_namur_m_plus_pct": 2.0,
+      "fpr_namur_o_plus_pct": 0.0,
+      "raw_is_anomaly_pct": 25.6,
+      "namur_ema_counts": {"N": 195, "M": 4, "O": 0, "F": 0}
+    },
+    "faults": {
+      "I604.mat": {
+        "n": 199,
+        "raw_mean": 99.55,
+        "ema_mean": 98.2,
+        "ema_median": 99.55,
+        "tpr_namur_m_plus_pct": 99.5,
+        "tpr_namur_o_plus_pct": 99.0,
+        "auroc_raw": 1.0,
+        "auroc_ema": 0.9998
+      },
+      "O604.mat": {
+        "n": 199,
+        "raw_mean": 96.13,
+        "ema_mean": 94.83,
+        "ema_median": 96.1,
+        "tpr_namur_m_plus_pct": 99.5,
+        "tpr_namur_o_plus_pct": 99.0,
+        "auroc_raw": 1.0,
+        "auroc_ema": 0.9998
+      },
+      "B604.mat": {
+        "n": 148,
+        "raw_mean": 99.56,
+        "ema_mean": 97.75,
+        "ema_median": 99.59,
+        "tpr_namur_m_plus_pct": 99.3,
+        "tpr_namur_o_plus_pct": 98.6,
+        "auroc_raw": 1.0,
+        "auroc_ema": 0.9997
+      }
+    },
+    "confusion_matrix_ema_m_plus": {
+      "tp": 543,
+      "fn": 3,
+      "fp": 4,
+      "tn": 195,
+      "accuracy": 0.9906
+    }
+  },
+  "llm_validation": {
+    "live_cases_tested": 4,
+    "accepted_local_llm": 3,
+    "rejected_fell_back_to_template": 1,
+    "rejection_reasons_observed": ["unsupported_physical_cause:worn"]
+  },
+  "integration_tests": {
+    "backend_health": "200 OK",
+    "llama_cpp_models": "200 OK",
+    "scenarios_count": 10,
+    "replay_files_count": 97,
+    "nominal_n604_namur": "N",
+    "inner_i604_namur": "F",
+    "outer_o604_namur": "F",
+    "ball_b604_namur": "O",
+    "replay_stop_restored": true
+  },
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 95,
+    "failed": 0,
+    "warnings": 4,
+    "duration_s": 65.59
+  },
+  "changed_files": [
+    "backend/app/core/config.py",
+    "backend/app/ml/baseline.py",
+    "backend/app/explain/providers.py",
+    "backend/app/explain/validator.py",
+    "backend/app/explain/chain.py",
+    "backend/tests/test_explain.py",
+    "backend/tests/test_ml.py",
+    "reports/final_model_validation.md",
+    "reports/final_model_validation.json"
+  ],
+  "limitations": [
+    "MAFAULDA dataset is unavailable (mafaulda_features.npz not present).",
+    "HUST 6206 baseline (N600, N602) covers 0W and 200W loads while held-out N604 is 400W, yielding 25.6% raw is_anomaly before EMA smoothing.",
+    "/health local_llm_loaded reflects settings.local_llm_model_path rather than external llama-server connectivity.",
+    "Qwen2.5-3B-Instruct occasionally outputs unsupported physical cause terms (e.g., worn), triggering safe fallback to the deterministic template."
+  ]
+}

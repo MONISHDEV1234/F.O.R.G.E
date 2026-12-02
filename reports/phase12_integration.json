@@ -1,0 +1,24 @@
+{
+  "phase": 12,
+  "title": "Complete System Integration",
+  "date": "2026-12-02",
+  "verdict": "PASS",
+  "test_file": "backend/tests/test_phase12_integration.py",
+  "tests_passed": 10,
+  "tests_failed": 0,
+  "duration_seconds": 386.63,
+  "scenarios": {
+    "A_one_healthy_machine": "PASS",
+    "B_bearing_fault_and_alert_ownership": "PASS",
+    "C_three_machines_mixed_conditions": "PASS",
+    "D_five_machines_independent_faults": "PASS",
+    "E_healthy_load_transition": "PASS",
+    "F_sensor_disconnect_and_reconnect": "PASS",
+    "G_machine_restart_isolation": "PASS",
+    "H_backend_restart_reset": "PASS",
+    "I_db_persistence_and_retention_downsampling": "PASS",
+    "J_local_llm_unavailable_fallback": "PASS",
+    "K_local_llm_available_validated": "PASS",
+    "L_simultaneous_alerts_ownership": "PASS"
+  }
+}

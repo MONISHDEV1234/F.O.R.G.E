@@ -6,7 +6,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 import json as _stdlib_json
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -15,7 +15,7 @@ from starlette.responses import Response
 
 from app.core.config import settings
 from app.core.db import init_db, execute, fetchone
-from app.core.security import hash_password
+from app.core.security import auth_guard, hash_password, validate_jwt_secret_strength
 from app.ingest.device_keys import load_env_keys
 from app.api import health, auth, machines, parts, alerts, history, stream, admin
 from app.ingest import router as ingest_router
@@ -29,6 +29,10 @@ log = logging.getLogger("forge")
 
 
 def _seed_users() -> None:
+    import os
+    if os.getenv("FORGE_DEV_DEMO_MODE", "0").strip() != "1":
+        log.info("Demo user seeding skipped (FORGE_DEV_DEMO_MODE != 1).")
+        return
     defaults = [
         ("operator", "operator123", "operator"),
         ("engineer", "engineer123", "engineer"),
@@ -42,7 +46,7 @@ def _seed_users() -> None:
                 (username, hash_password(password), role),
                 commit=True,
             )
-            log.info("Seeded user '%s' (role: %s)", username, role)
+            log.info("Seeded dev demo user '%s' (role: %s)", username, role)
 
 
 @asynccontextmanager
@@ -51,8 +55,13 @@ async def lifespan(app: FastAPI):
     log.info("  F.O.R.G.E. v4.0 — Fault Observation & Real-time Gateway Engine")
     log.info("=" * 60)
 
-    # 1. DB
+    # 1. Security secret check & DB
+    validate_jwt_secret_strength()
     init_db()
+
+    # ML detectors are in-memory only; persisted active states are stale after restart.
+    from app.services.health_service import reset_baselines_after_restart
+    reset_baselines_after_restart()
 
     # 2. Users
     _seed_users()
@@ -69,7 +78,15 @@ async def lifespan(app: FastAPI):
     sim = get_simulator()
     sim.start()
 
-    log.info("Startup complete. Backend on %s:%s", settings.host, settings.port)
+    log.info(
+        "Startup complete. Backend on %s:%s (db=%s, warmup=%d, retention=%dh, device_keys=%d)",
+        settings.host,
+        settings.port,
+        settings.db_path,
+        settings.baseline_warmup_samples,
+        settings.retention_raw_hours,
+        len(settings.parsed_device_keys()),
+    )
     yield
 
     # Shutdown
@@ -86,23 +103,27 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    import os
+    raw_origins = os.getenv("FORGE_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    cors_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
+    _auth = [Depends(auth_guard)]
     app.include_router(health.router,            prefix="")
     app.include_router(ingest_router.router,     prefix="")
     app.include_router(auth.router,              prefix="/api/auth",     tags=["auth"])
-    app.include_router(machines.router,          prefix="/api/machines", tags=["machines"])
-    app.include_router(parts.router,             prefix="/api/parts",    tags=["parts"])
-    app.include_router(alerts.router,            prefix="/api/alerts",   tags=["alerts"])
-    app.include_router(history.router,           prefix="/api/history",  tags=["history"])
+    app.include_router(machines.router,          prefix="/api/machines", tags=["machines"], dependencies=_auth)
+    app.include_router(parts.router,             prefix="/api/parts",    tags=["parts"],    dependencies=_auth)
+    app.include_router(alerts.router,            prefix="/api/alerts",   tags=["alerts"],   dependencies=_auth)
+    app.include_router(history.router,           prefix="/api/history",  tags=["history"],  dependencies=_auth)
     app.include_router(stream.router,            prefix="/api/stream",   tags=["stream"])
-    app.include_router(admin.router,             prefix="/api/admin",    tags=["admin"])
+    app.include_router(admin.router,             prefix="/api/admin",    tags=["admin"],    dependencies=_auth)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_handler(req: Request, exc: RequestValidationError) -> Response:

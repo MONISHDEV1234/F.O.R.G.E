@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from sklearn.ensemble import IsolationForest
+from sklearn.ensemble._iforest import _average_path_length
 from sklearn.preprocessing import StandardScaler
 
 
@@ -59,6 +60,12 @@ class PartIsolationForest:
         self._healthy_median: float = 0.0
         self._healthy_iqr: float = 0.1
         self.feature_names: list[str] = []
+        self._fast_trees: list = []
+        self._fast_leaf_depths: list[np.ndarray] = []
+        self._fast_feats: list[np.ndarray] = []
+        self._fast_all_feats: bool = True
+        self._fast_denom: float = 1.0
+        self._fast_offset: float = 0.0
 
     @property
     def fitted(self) -> bool:
@@ -81,7 +88,53 @@ class PartIsolationForest:
         q75, q25 = np.percentile(train_anom, [75, 25])
         self._healthy_iqr = float(max(q75 - q25, 0.02))
         self.feature_names = list(feature_names) if feature_names else []
+        self._init_fast_scorer(X_scaled.shape[1])
         self._fitted = True
+
+    def _init_fast_scorer(self, n_features: int) -> None:
+        """Precompute per-tree leaf depths to avoid joblib/Parallel overhead at inference."""
+        m = self.model
+        if not (hasattr(m, "_decision_path_lengths") and hasattr(m, "_average_path_length_per_tree")):
+            self._fast_trees = []
+            return
+        self._fast_trees = [est.tree_ for est in m.estimators_]
+        self._fast_leaf_depths = [
+            m._decision_path_lengths[i] + m._average_path_length_per_tree[i] - 1.0
+            for i in range(len(m.estimators_))
+        ]
+        self._fast_feats = list(m.estimators_features_)
+        self._fast_all_feats = all(
+            len(f) == n_features and np.array_equal(f, np.arange(n_features))
+            for f in self._fast_feats
+        )
+        self._fast_denom = float(len(m.estimators_) * _average_path_length([m._max_samples])[0])
+        self._fast_offset = float(m.offset_)
+
+    def _decision_function_fast(self, X_scaled: np.ndarray) -> np.ndarray:
+        """Exact equivalent of IsolationForest.decision_function without joblib dispatch overhead."""
+        if not self._fast_trees:
+            return self.model.decision_function(X_scaled)
+        X32 = np.ascontiguousarray(X_scaled, dtype=np.float32)
+        if X32.shape[0] == 1:
+            if self._fast_all_feats:
+                depths = sum(float(ld[tr.apply(X32)[0]]) for tr, ld in zip(self._fast_trees, self._fast_leaf_depths))
+            else:
+                depths = sum(
+                    float(ld[tr.apply(X32[:, f])[0]])
+                    for tr, ld, f in zip(self._fast_trees, self._fast_leaf_depths, self._fast_feats)
+                )
+            score = -(2.0 ** (-depths / self._fast_denom)) if self._fast_denom != 0 else -1.0
+            return np.array([score - self._fast_offset], dtype=np.float64)
+
+        depths_arr = np.zeros(X32.shape[0], dtype=np.float64)
+        if self._fast_all_feats:
+            for tr, ld in zip(self._fast_trees, self._fast_leaf_depths):
+                depths_arr += ld[tr.apply(X32)]
+        else:
+            for tr, ld, f in zip(self._fast_trees, self._fast_leaf_depths, self._fast_feats):
+                depths_arr += ld[tr.apply(X32[:, f])]
+        scores = -(2.0 ** (-depths_arr / self._fast_denom)) if self._fast_denom != 0 else np.full(X32.shape[0], -1.0)
+        return scores - self._fast_offset
 
     def _calibrate_risk(self, anom_score: float, x_scaled: np.ndarray | None = None) -> float:
         """
@@ -107,15 +160,51 @@ class PartIsolationForest:
         risk = 100.0 / (1.0 + np.exp(-0.85 * (z_eff - 3.5)))
         return float(np.clip(risk, 0.0, 100.0))
 
+    def _validate_input_array(self, arr: np.ndarray, *, batch: bool) -> np.ndarray:
+        """Validate input shape, feature dimension, and finiteness before scoring."""
+        try:
+            x = np.asarray(arr, dtype=np.float64)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid numeric feature input: {exc}") from exc
+
+        expected_dim = int(self.scaler.mean_.shape[0])
+        if batch:
+            if x.ndim != 2 or x.shape[0] < 1 or x.shape[1] != expected_dim:
+                raise ValueError(
+                    f"Expected 2D batch of shape (N, {expected_dim}) with N >= 1, got {x.shape}"
+                )
+        else:
+            if x.ndim == 1:
+                if x.shape[0] != expected_dim:
+                    raise ValueError(
+                        f"Expected 1D feature vector of length {expected_dim}, got {x.shape}"
+                    )
+                x = x.reshape(1, expected_dim)
+            elif x.ndim == 2 and x.shape == (1, expected_dim):
+                pass
+            else:
+                raise ValueError(
+                    f"Expected 1D vector of length {expected_dim} or shape (1, {expected_dim}), got {x.shape}"
+                )
+
+        if not np.isfinite(x).all():
+            n_nan = int(np.isnan(x).sum())
+            n_posinf = int(np.isposinf(x).sum())
+            n_neginf = int(np.isneginf(x).sum())
+            raise ValueError(
+                f"Invalid non-finite values in feature input (nan={n_nan}, +inf={n_posinf}, -inf={n_neginf})"
+            )
+        return x
+
     def score(self, x: np.ndarray) -> AnomalyScore:
         """Score a single 1D feature vector."""
         if not self._fitted:
             raise RuntimeError("PartIsolationForest must be fitted before scoring")
 
-        x_2d = np.nan_to_num(x.reshape(1, -1).astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+        x_2d = self._validate_input_array(x, batch=False)
         x_scaled = (x_2d - self.scaler.mean_) / self.scaler.scale_
-        dec = float(self.model.decision_function(x_scaled)[0])
-        pred = int(self.model.predict(x_scaled)[0])
+        dec = float(self._decision_function_fast(x_scaled)[0])
+        pred = -1 if dec < 0.0 else 1
         risk = self._calibrate_risk(-dec, x_scaled=x_scaled[0])
         return AnomalyScore(
             risk_raw=round(risk, 2),
@@ -127,8 +216,11 @@ class PartIsolationForest:
         """Batch-score (N, D) matrix -> (risk_raw_arr, anomaly_score_arr)."""
         if not self._fitted:
             raise RuntimeError("PartIsolationForest must be fitted before scoring")
-        X_clean = np.nan_to_num(X.astype(np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+        X_clean = self._validate_input_array(X, batch=True)
         X_scaled = (X_clean - self.scaler.mean_) / self.scaler.scale_
-        anom_scores = -self.model.decision_function(X_scaled)
-        risks = np.array([self._calibrate_risk(float(s)) for s in anom_scores], dtype=np.float32)
+        anom_scores = -self._decision_function_fast(X_scaled)
+        risks = np.array(
+            [self._calibrate_risk(float(s), x_scaled=X_scaled[i]) for i, s in enumerate(anom_scores)],
+            dtype=np.float32,
+        )
         return risks, anom_scores

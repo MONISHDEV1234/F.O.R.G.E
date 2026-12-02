@@ -40,9 +40,11 @@ class ExplanationOutput:
 def build_template_explanation(evidence: dict) -> dict[str, str]:
     """Deterministic template explanation matching demo-v1 behavior."""
     part_label = str(evidence.get("part_label", "Part"))
-    namur_code = str(evidence.get("namur_code", "C"))
-    namur_label = str(evidence.get("namur_label", "Check Function"))
-    risk_ema = float(evidence.get("risk_ema", 0.0))
+    namur_obj = evidence.get("namur") if isinstance(evidence.get("namur"), dict) else {}
+    namur_code = str(evidence.get("namur_code") or namur_obj.get("state") or "C")
+    namur_label = str(evidence.get("namur_label") or namur_obj.get("label") or "Check Function")
+    risk_index_str = str(evidence.get("risk_index", "")).split("/", 1)[0].strip()
+    risk_ema = float(evidence.get("risk_ema") if evidence.get("risk_ema") is not None else (risk_index_str or 0.0))
     top_sensor = str(evidence.get("top_sensor") or "")
     top_z = float(evidence.get("top_z", 0.0))
     direction = str(evidence.get("direction", "high"))

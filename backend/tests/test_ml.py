@@ -210,3 +210,178 @@ class TestHustRealReplayE2E:
             assert phases[fault]["risk_ema_median"] > 80.0
             grp = phases[fault]["attribution_group_counts"]
             assert grp.get("envelope", 0) + grp.get("fft_band", 0) == phases[fault]["n_windows"]
+
+
+class TestBaselineBandsAndHustExplanation:
+    def test_telemetry_baseline_bands_populated_with_double_underscore_features(self):
+        from app.ml.baseline import MachineBaselineEngine
+
+        eng = MachineBaselineEngine()
+        rng = np.random.default_rng(42)
+        for i in range(40):
+            eng.process_packet(
+                "test_bands_m1",
+                1000.0 + i * 0.5,
+                {
+                    "coolant_flow": 12.0 + float(rng.normal(0, 0.1)),
+                    "coolant_temp": 28.0 + float(rng.normal(0, 0.2)),
+                    "coolant_pressure": 4.0 + float(rng.normal(0, 0.05)),
+                },
+                "collecting" if i < 35 else "active",
+                "cnc_mill",
+            )
+        # Force fit with 30+ windows for unit test
+        rt = eng._machines["test_bands_m1"]["coolant"]
+        if not rt.detector.fitted:
+            X_h = np.stack(rt.train_windows, axis=0)
+            rt.detector.fit(X_h, feature_names=rt.feature_names)
+            rt.risk_raw = 10.0
+            rt.risk_ema = 10.0
+        summary = eng.get_machine_summary("test_bands_m1", "active")
+        coolant = [p for p in summary["parts"] if p["part_id"] == "coolant"][0]
+        assert len(coolant["baseline_bands"]) == 3
+        sensors = {b["sensor"] for b in coolant["baseline_bands"]}
+        assert sensors == {"coolant_flow", "coolant_temp", "coolant_pressure"}
+
+    def test_hust_override_explanation_ignores_machine_collecting_state(self, monkeypatch):
+        from app.ml.baseline import MachineBaselineEngine
+
+        monkeypatch.setenv("FORGE_EXPLAIN_LLM", "0")
+        eng = MachineBaselineEngine()
+        rng = np.random.default_rng(99)
+        feat_names = [f"f_{i}" for i in range(19)]
+        X_healthy = rng.normal(0.0, 0.1, size=(40, 19)).astype(np.float32)
+        eng.fit_hust_spindle("test_hust_expl", X_healthy, feat_names)
+        x_fault = np.full(19, 10.0, dtype=np.float32)
+        for k in range(8):
+            eng.score_hust_spindle_window("test_hust_expl", 2000.0 + k, x_fault, feat_names, {"file": "I604.mat"})
+        summary = eng.get_machine_summary("test_hust_expl", "collecting")
+        spindle = [p for p in summary["parts"] if p["part_id"] == "spindle"][0]
+        assert spindle["namur_code"] in ("O", "F")
+        assert not spindle["explanation"].startswith("Collecting healthy baseline")
+
+
+class TestNonFiniteAndBatchConsistency:
+    @pytest.fixture
+    def fitted_detector(self):
+        from app.ml.isolation_forest import PartIsolationForest
+
+        rng = np.random.default_rng(123)
+        X_train = rng.normal(0.0, 0.2, size=(60, 4)).astype(np.float64)
+        det = PartIsolationForest(random_state=42)
+        det.fit(X_train, feature_names=["f0", "f1", "f2", "f3"])
+        return det
+
+    def test_rejects_nan_and_inf_in_single_sample(self, fitted_detector):
+        for bad_val in (np.nan, np.inf, -np.inf):
+            x = np.array([0.0, bad_val, 0.1, -0.1], dtype=np.float64)
+            with pytest.raises(ValueError, match="non-finite"):
+                fitted_detector.score(x)
+
+    def test_rejects_nan_and_inf_in_batch(self, fitted_detector):
+        X_nan = np.array([[0.0, 0.1, 0.0, 0.0], [0.0, np.nan, 0.0, 0.0]], dtype=np.float64)
+        with pytest.raises(ValueError, match="non-finite"):
+            fitted_detector.score_batch(X_nan)
+
+        X_inf = np.array([[0.0, np.inf, 0.0, 0.0], [0.0, 0.0, -np.inf, 0.0]], dtype=np.float64)
+        with pytest.raises(ValueError, match="non-finite"):
+            fitted_detector.score_batch(X_inf)
+
+    def test_rejects_invalid_shape_and_dimension(self, fitted_detector):
+        with pytest.raises(ValueError):
+            fitted_detector.score(np.array([0.0, 0.1, 0.2]))
+        with pytest.raises(ValueError):
+            fitted_detector.score_batch(np.array([[0.0, 0.1, 0.2]]))
+
+    def test_valid_single_and_batch_scoring_are_consistent(self, fitted_detector):
+        X = np.array([
+            [0.05, -0.05, 0.02, 0.01],
+            [2.50, 2.10, -2.00, 1.80],
+        ], dtype=np.float64)
+        single_scores = [fitted_detector.score(row) for row in X]
+        batch_risks, batch_anom = fitted_detector.score_batch(X)
+
+        assert batch_risks.shape == (2,)
+        assert batch_anom.shape == (2,)
+        for i, sc in enumerate(single_scores):
+            assert np.isclose(float(batch_risks[i]), sc.risk_raw, atol=0.02)
+            assert np.isclose(float(-batch_anom[i]), sc.decision_score, atol=1e-4)
+
+    def test_fast_scorer_matches_sklearn_decision_function(self, fitted_detector):
+        X = np.array([
+            [0.01, -0.02, 0.03, 0.00],
+            [1.50, -1.20, 0.90, 2.10],
+            [-0.40, 0.35, -0.25, 0.10],
+        ], dtype=np.float64)
+        X_scaled = (X - fitted_detector.scaler.mean_) / fitted_detector.scaler.scale_
+        sk_dec = fitted_detector.model.decision_function(X_scaled)
+        fast_dec = fitted_detector._decision_function_fast(X_scaled)
+        assert np.allclose(fast_dec, sk_dec, atol=1e-12)
+        for i in range(len(X)):
+            sc = fitted_detector.score(X[i])
+            assert np.isclose(sc.decision_score, round(float(sk_dec[i]), 5), atol=1e-5)
+
+
+class TestConcurrentPerMachineIsolation:
+    def test_concurrent_two_machines_no_state_contamination(self):
+        import concurrent.futures
+        from app.ml.baseline import MachineBaselineEngine
+
+        eng = MachineBaselineEngine()
+        rng = np.random.default_rng(7)
+        # Fit both machines identically
+        X_h = rng.normal(0.0, 0.05, size=(40, 19)).astype(np.float32)
+        fn = [f"f_{i}" for i in range(19)]
+        eng.fit_hust_spindle("conc_healthy", X_h, fn)
+        eng.fit_hust_spindle("conc_fault", X_h, fn)
+
+        def run_healthy():
+            for i in range(25):
+                eng.score_hust_spindle_window("conc_healthy", 1000.0 + i * 0.1, X_h[i % 40], fn, {"file": "N.mat"})
+
+        def run_fault():
+            x_bad = np.full(19, 8.0, dtype=np.float32)
+            for i in range(25):
+                eng.score_hust_spindle_window("conc_fault", 1000.0 + i * 0.1, x_bad, fn, {"file": "F.mat"})
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(run_healthy)
+            f2 = pool.submit(run_fault)
+            f1.result()
+            f2.result()
+
+        s_h = eng.get_machine_summary("conc_healthy", "active")
+        s_f = eng.get_machine_summary("conc_fault", "active")
+        sp_h = [p for p in s_h["parts"] if p["part_id"] == "spindle"][0]
+        sp_f = [p for p in s_f["parts"] if p["part_id"] == "spindle"][0]
+        assert sp_h["namur_code"] == "N"
+        assert sp_h["risk_ema"] < 35.0
+        assert sp_f["namur_code"] in ("O", "F")
+        assert sp_f["risk_ema"] > 80.0
+
+    def test_concurrent_scoring_and_reset_does_not_crash_or_leak(self):
+        import concurrent.futures
+        from app.ml.baseline import MachineBaselineEngine
+
+        eng = MachineBaselineEngine()
+        rng = np.random.default_rng(11)
+        X_h = rng.normal(0.0, 0.05, size=(40, 19)).astype(np.float32)
+        fn = [f"f_{i}" for i in range(19)]
+        eng.fit_hust_spindle("conc_reset", X_h, fn)
+
+        def score_loop():
+            for i in range(40):
+                eng.score_hust_spindle_window("conc_reset", 2000.0 + i * 0.1, X_h[i % 40], fn, {"file": "N.mat"})
+
+        def reset_loop():
+            for _ in range(5):
+                eng.reset_machine("conc_reset")
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(score_loop)
+            f2 = pool.submit(reset_loop)
+            f1.result()
+            f2.result()
+
+        summary = eng.get_machine_summary("conc_reset", "collecting")
+        assert summary["machine_id"] == "conc_reset"

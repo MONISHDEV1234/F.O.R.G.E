@@ -1,0 +1,61 @@
+{
+  "phase": 4,
+  "date": "2026-12-02",
+  "project_dir": "/home/dark/Documents/FORGE/forge-ml-extras",
+  "verdict": "CONDITIONAL PASS",
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 104,
+    "failed": 0,
+    "warnings": 4,
+    "duration_s": 58.27
+  },
+  "data_inventory": {
+    "hust_features_npz": {"available": true, "files": 99, "fs_hz": 51200.0, "features": 19},
+    "ai4i_features_npz": {"available": true, "rows": 10000, "features": 5, "nature": "published_synthetic"},
+    "mafaulda_features_npz": {"available": false},
+    "physical_hardware_sensors": {"available": false, "status": "BLOCKED"}
+  },
+  "ingestion_validation": {
+    "total_cases": 15,
+    "valid_accepted_200": true,
+    "duplicate_ts_rejected_409": true,
+    "hard_ooo_rejected_422": true,
+    "soft_ooo_accepted_flagged_200": true,
+    "nan_inf_rejected_422": true,
+    "extreme_value_rejected_422": true,
+    "malformed_json_empty_rejected_422": true
+  },
+  "continuity_and_recovery": {
+    "nominal_namur": "N",
+    "post_stop_reset_risk_ema": 10.0,
+    "post_stop_replay_meta": null,
+    "nominal_after_fault_namur": "N",
+    "reconnect_namur": "N"
+  },
+  "sustained_runtime": {
+    "10hz_target": {"achieved_pps": 1.16, "rejected": 0, "avg_ms": 860.61, "p95_ms": 2451.27, "max_ms": 9190.85},
+    "25hz_target": {"achieved_pps": 1.27, "rejected": 0, "avg_ms": 786.95, "p95_ms": 2433.27, "max_ms": 7774.07}
+  },
+  "persistence_retention_temp_db": {
+    "raw_inserted": 20,
+    "downsampled_1s_buckets": 2,
+    "remaining_raw_after_prune": 10,
+    "expired_pruned_ok": true
+  },
+  "files_modified_phase4": [
+    "backend/app/core/db.py",
+    "backend/tests/test_ingest.py"
+  ],
+  "figures": [
+    "reports/phase4_figures/ingestion_vs_processing_rate.svg",
+    "reports/phase4_figures/api_latency_distribution.svg",
+    "reports/phase4_figures/memory_usage_over_time.svg",
+    "reports/phase4_figures/load_change_vs_fault_timeline.svg"
+  ],
+  "blocked": [
+    "Physical sensor / live machine hardware validation",
+    "MAFAULDA dataset validation",
+    "Independent healthy 400W HUST 6206 validation"
+  ]
+}

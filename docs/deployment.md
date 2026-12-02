@@ -1,0 +1,103 @@
+# F.O.R.G.E. v4.0 — Deployment, Operations & Troubleshooting Guide
+
+> **Scope:** Software-only single-host deployment guide (Linux/macOS). Multi-host clustering and physical industrial sensor/PLC integration have not been tested.
+
+---
+
+## 1. Installation
+
+1. **Prerequisites:** Python `3.11+`, Node.js `18+` / `npm`, SQLite 3.
+2. **Automated Setup:**
+   ```bash
+   ./setup.sh
+   ```
+   This copies `.env.example` to `.env` (if absent), creates `backend/venv`, installs `backend/requirements.txt`, installs `frontend/` Node packages, and creates `data/raw/` and `data/processed/`.
+
+---
+
+## 2. Configuration (`.env`)
+
+Copy `.env.example` to `.env` and replace all placeholder values before use:
+
+| Variable | Description | Example / Placeholder |
+|---|---|---|
+| `SECRET_KEY` | JWT signing key (`>=32` random chars) | `CHANGE-ME-IN-DOT-ENV` |
+| `FORGE_DEV_DEMO_MODE` | Seed dev demo users (`0` disabled by default, `1` dev only) | `0` |
+| `FORGE_REQUIRE_AUTH` | Enforce Bearer JWT on `/api/machines`, `/api/alerts`, `/api/admin` (`1` for shared net) | `0` |
+| `FORGE_CORS_ORIGINS` | Comma-separated allowed CORS origins | `http://localhost:5173,http://127.0.0.1:5173` |
+| `DB_PATH` | SQLite WAL database path | `./data/forge.db` |
+| `DEVICE_KEYS` | Comma-separated `key:label` pairs for `/api/ingest` | `devkey-sim-001:simulator,devkey-edge-001:edge_node_1` |
+| `HOST` / `PORT` | Backend bind address | `127.0.0.1` / `8000` |
+| `BASELINE_WARMUP_SAMPLES` | Healthy windows required per machine before scoring | `200` |
+| `RISK_EMA_ALPHA` | EMA smoothing factor `(0, 1)` | `0.3` |
+| `RETENTION_RAW_HOURS` | Hours to retain raw 10 Hz rows before pruning | `24` |
+| `FORGE_EXPLAIN_LLM` | Enable optional LLM explanation polishing (`0` or `1`) | `0` |
+| `FORGE_EXPLAIN_PROVIDER` | Local LLM provider (`llama.cpp` or `ollama`) | `llama.cpp` |
+| `FORGE_EXPLAIN_ENDPOINT` | Local LLM OpenAI-compatible chat endpoint | `http://127.0.0.1:8080/v1/chat/completions` |
+
+Never commit `.env` or real `SECRET_KEY` / `GEMINI_API_KEY` / `DEVICE_KEYS` values to version control.
+
+---
+
+## 3. Startup & Shutdown
+
+- **Start full stack (Backend + Frontend):**
+  ```bash
+  ./run.sh
+  ```
+- **Start backend only:**
+  ```bash
+  cd backend && venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+  ```
+- **Graceful Shutdown:** Send `SIGINT` (`Ctrl+C`) or `SIGTERM`. FastAPI's `lifespan` stops `SimulatorConnector` and `retention_service` daemon threads cleanly.
+- **Health Check:** `GET /health` or `GET /api/health` returns `status` (`"ok"` or `"degraded"` if `db_ok=false`), `db_ok`, `llm_endpoint_configured`, `local_llm_reachable`, and `local_llm_status`.
+
+---
+
+## 4. Local LLM Setup (`llama.cpp`, Optional)
+
+Detection **never** depends on an LLM; when disabled or unreachable, FORGE falls back to deterministic template explanations.
+
+1. Start `llama-server` with a `.gguf` model (e.g., `Qwen2.5-3B-Instruct Q4_K_M`) on `127.0.0.1:8080`.
+2. Set in `.env`:
+   ```env
+   FORGE_EXPLAIN_LLM=1
+   FORGE_EXPLAIN_PROVIDER=llama.cpp
+   FORGE_EXPLAIN_ENDPOINT=http://127.0.0.1:8080/v1/chat/completions
+   FORGE_EXPLAIN_TIMEOUT=2.0
+   ```
+3. Verify `/health` reports `"local_llm_reachable": true` and `"local_llm_status": "reachable"`.
+
+---
+
+## 5. SQLite WAL Database Backup & Recovery
+
+FORGE uses SQLite in WAL mode (`PRAGMA journal_mode=WAL`).
+
+- **Online Hot Backup (safe while running):**
+  ```bash
+  sqlite3 data/forge.db ".backup 'data/forge_backup_$(date +%Y%m%d_%H%M%S).db'"
+  ```
+- **Offline Restore:**
+  1. Stop the backend (`Ctrl+C` / `SIGTERM`).
+  2. Replace `data/forge.db` (and remove stale `-wal`/`-shm` files if restoring an older snapshot).
+  3. Restart the backend; `reset_baselines_after_restart()` automatically resets stale `active` states to `collecting` so in-memory `PartIsolationForest` detectors are never out of sync with disk.
+
+---
+
+## 6. Troubleshooting
+
+| Symptom | Likely Cause | Resolution |
+|---|---|---|
+| `401`/`403` on `/api/ingest` | Missing or invalid `X-Device-Key` | Check `DEVICE_KEYS` in `.env` and restart backend |
+| `422` on `/api/ingest` | Non-finite (`NaN`/`Inf`) or hard out-of-order timestamp | Inspect sensor payload; hard OOO (`>30s` behind) is intentionally rejected |
+| `/health` shows `status="degraded"`, `db_ok=false` | Unwritable `DB_PATH` or corrupt SQLite file | Check directory permissions and disk space for `DB_PATH` |
+| `/health` shows `local_llm_status="unreachable"` | `llama-server` not running on `FORGE_EXPLAIN_ENDPOINT` | Start `llama-server` or set `FORGE_EXPLAIN_LLM=0` |
+
+---
+
+## 7. Performance Benchmark Summary
+
+Measured software-only throughput on this host (Phase 5/6 Virtual Sensor Lab, per-machine locking + vectorized `tree.apply()` scoring):
+- **3–5 concurrent virtual machines:** sustained `29.40–29.49 pps` at `30 Hz` aggregate target (`0` errors).
+- **Single machine stream:** `~10.55 pps` under `realtime=True` alongside `SimulatorConnector`.

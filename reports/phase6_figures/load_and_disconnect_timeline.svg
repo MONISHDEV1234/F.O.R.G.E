@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="380" viewBox="0 0 800 380" style="background:#ffffff;font-family:system-ui,-apple-system,sans-serif">
+<text x="400.0" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#111827">Operating Load Transition vs Sensor Disconnect/Reconnect Timeline</text>
+
+<line x1="70" y1="305" x2="760" y2="305" stroke="#374151" stroke-width="1.5"/>
+<line x1="70" y1="55" x2="70" y2="305" stroke="#374151" stroke-width="1.5"/>
+<line x1="70" y1="305.0" x2="760" y2="305.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="309.0" text-anchor="end" font-size="11" fill="#374151">0.00</text>
+<line x1="70" y1="242.5" x2="760" y2="242.5" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="246.5" text-anchor="end" font-size="11" fill="#374151">0.25</text>
+<line x1="70" y1="180.0" x2="760" y2="180.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="184.0" text-anchor="end" font-size="11" fill="#374151">0.50</text>
+<line x1="70" y1="117.5" x2="760" y2="117.5" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="121.5" text-anchor="end" font-size="11" fill="#374151">0.75</text>
+<line x1="70" y1="55.0" x2="760" y2="55.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="62" y="59.0" text-anchor="end" font-size="11" fill="#374151">1.00</text>
+<polyline fill="none" stroke="#3b82f6" stroke-width="2.5" points="70.0,242.5 77.0,242.5 83.9,242.5 90.9,242.5 97.9,242.5 104.8,242.5 111.8,242.5 118.8,242.5 125.8,242.5 132.7,242.5 139.7,242.5 146.7,242.5 153.6,242.5 160.6,242.5 167.6,242.5 174.5,242.5 181.5,242.5 188.5,242.5 195.5,242.5 202.4,242.5 209.4,242.5 216.4,242.5 223.3,242.5 230.3,242.5 237.3,242.5 244.2,242.5 251.2,242.5 258.2,242.5 265.2,242.5 272.1,242.5 279.1,242.5 286.1,235.5 293.0,228.5 300.0,221.5 307.0,214.5 313.9,207.5 320.9,200.5 327.9,193.5 334.8,186.5 341.8,179.5 348.8,172.5 355.8,165.5 362.7,158.5 369.7,151.5 376.7,144.5 383.6,137.5 390.6,130.5 397.6,123.5 404.5,116.5 411.5,109.5 418.5,102.5 425.5,95.5 432.4,88.5 439.4,81.5 446.4,74.5 453.3,67.5 460.3,67.5 467.3,67.5 474.2,67.5 481.2,67.5 488.2,67.5 495.2,67.5 502.1,67.5 509.1,67.5 516.1,67.5 523.0,67.5 530.0,67.5 537.0,67.5 543.9,67.5 550.9,67.5 557.9,67.5 564.8,67.5 571.8,67.5 578.8,67.5 585.8,67.5 592.7,67.5 599.7,79.2 606.7,90.8 613.6,102.5 620.6,114.2 627.6,125.8 634.5,137.5 641.5,149.2 648.5,160.8 655.5,172.5 662.4,184.2 669.4,195.8 676.4,207.5 683.3,219.2 690.3,230.8 697.3,242.5 704.2,242.5 711.2,242.5 718.2,242.5 725.2,242.5 732.1,242.5 739.1,242.5 746.1,242.5 753.0,242.5 760.0,242.5"/>
+<rect x="70.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="77.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="83.9" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="90.9" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="97.9" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="104.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="111.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="118.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="125.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="132.7" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="139.7" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="146.7" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="153.6" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="160.6" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="167.6" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="174.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="181.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="188.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="195.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="202.4" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="209.4" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="216.4" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="223.3" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="230.3" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="237.3" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="244.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="251.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="258.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="265.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="272.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="279.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="286.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="293.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="300.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="307.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="313.9" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="320.9" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="327.9" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="334.8" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="341.8" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="348.8" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="355.8" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="362.7" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="369.7" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="376.7" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="383.6" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="390.6" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="397.6" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="404.5" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="411.5" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="418.5" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="425.5" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="432.4" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="439.4" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="446.4" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="453.3" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="460.3" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="467.3" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="474.2" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="481.2" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="488.2" y="280.0" width="6" height="16" fill="#ef4444"/>
+<rect x="495.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="502.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="509.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="516.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="523.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="530.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="537.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="543.9" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="550.9" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="557.9" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="564.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="571.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="578.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="585.8" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="592.7" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="599.7" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="606.7" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="613.6" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="620.6" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="627.6" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="634.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="641.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="648.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="655.5" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="662.4" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="669.4" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="676.4" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="683.3" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="690.3" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="697.3" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="704.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="711.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="718.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="725.2" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="732.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="739.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="746.1" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="753.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<rect x="760.0" y="280.0" width="6" height="16" fill="#10b981"/>
+<line x1="420" y1="358" x2="445" y2="358" stroke="#3b82f6" stroke-width="2.5"/><text x="450" y="362" font-size="11" fill="#111827">Normalized Load</text>
+<rect x="565" y="352" width="12" height="12" fill="#ef4444"/><text x="581" y="362" font-size="11" fill="#111827">Sensor Disconnected (gap)</text>
+</svg>

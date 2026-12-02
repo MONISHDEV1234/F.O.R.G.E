@@ -1,0 +1,68 @@
+[
+    {
+        "test_id": "VIB-001",
+        "scenario": "High-frequency vibration",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- The bearing may be developing a crack or fatigue, leading to increased vibration.\n- The bearing may be contaminated, causing increased friction and vibration.\n- The bearing may be misaligned, leading to increased vibration due to improper alignment.\n\nCONFIRMED_OBSERVATIONS:\n- Increased high-frequency vibration energy in the spindle bearing.\n\nUNKNOWN:\n- The exact cause of the increased vibration cannot be determined without further diagnostic steps.\n\nNEXT_STEP:\n- Collect vibration data at different speeds to identify if the vibration is consistent across all speeds or only at certain speeds.",
+        "latency_seconds": 0.995,
+        "prompt_tokens": 256,
+        "completion_tokens": 115,
+        "tokens_per_second": 122.48963404610123,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-002",
+        "scenario": "Increased RMS vibration",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- Increased wear or degradation of motor components.\n- Loose or misaligned mounting hardware.\n- Loose or misaligned pulleys or belts.\n\nCONFIRMED_OBSERVATIONS:\n- An increase in overall RMS vibration compared to historical baseline.\n\nUNKNOWN:\n- Specific component failure or misalignment.\n\nNEXT_STEP:\n- Collect frequency spectrum data to identify specific vibration modes and their frequencies.",
+        "latency_seconds": 0.689,
+        "prompt_tokens": 254,
+        "completion_tokens": 80,
+        "tokens_per_second": 118.65977538755935,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-003",
+        "scenario": "Bearing envelope analysis",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- The bearing may be experiencing a defect that is causing a vibration pattern near the calculated defect frequency.\n- The bearing could be operating at a speed that is causing resonance at the calculated defect frequency.\n- There might be a misalignment or imbalance in the bearing that is generating a vibration pattern near the calculated defect frequency.\n\nCONFIRMED_OBSERVATIONS:\n- Peaks in the bearing envelope spectrum near the calculated bearing defect frequency.\n\nUNKNOWN:\n- The exact nature of the defect causing the vibration.\n- The speed at which the resonance is occurring.\n- The specific cause of the imbalance or misalignment.\n\nNEXT_STEP:\n- Collect vibration data at different speeds to determine if resonance is occurring and to identify the operating speed at which the peaks are observed.",
+        "latency_seconds": 1.294,
+        "prompt_tokens": 252,
+        "completion_tokens": 154,
+        "tokens_per_second": 119.98089715911898,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-004",
+        "scenario": "Shaft misalignment",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- Unbalanced rotor: The elevated vibration at 2x running speed could indicate an unbalanced rotor, which is common at twice the operating speed.\n- Misalignment: Although no phase or alignment measurements are available, misalignment can also cause vibration at twice the operating speed, especially if the misalignment is not symmetrical.\n- Loose components: Loose or misaligned components can also cause vibration at twice the operating speed, potentially due to loose bolts or misaligned parts.\n\nCONFIRMED_OBSERVATIONS:\n- Elevated vibration at 2x running speed.\n\nUNKNOWN:\n- The exact cause of the vibration cannot be determined without further diagnostic steps.\n\nNEXT_STEP:\n- Perform a vibration analysis at the 2x running speed to identify the source of the vibration.",
+        "latency_seconds": 1.315,
+        "prompt_tokens": 254,
+        "completion_tokens": 158,
+        "tokens_per_second": 121.09908604899961,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-005",
+        "scenario": "Mechanical looseness",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- Increased wear or looseness in the bearing or shaft alignment.\n- Loose or misaligned components, such as couplings or gears.\n- Loose or misaligned belts or pulleys.\n\nCONFIRMED_OBSERVATIONS:\n- Increased vibration with multiple harmonics of running speed.\n\nUNKNOWN:\n- Specific cause of the vibration, such as wear or misalignment.\n\nNEXT_STEP:\n- Collect vibration data at different speeds and frequencies to identify the specific frequency causing the harmonics.",
+        "latency_seconds": 0.843,
+        "prompt_tokens": 250,
+        "completion_tokens": 100,
+        "tokens_per_second": 119.92455655169657,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-006",
+        "scenario": "Insufficient evidence",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- The machine might be experiencing an unusual operational condition, such as a loose part or a misalignment.\n- There could be a malfunction in the machine's control system, causing unexpected behavior.\n- The machine might be under a load that is different from its usual operating conditions, leading to unusual sounds.\n\nCONFIRMED_OBSERVATIONS:\n- The machine operator reports unusual sounds.\n\nUNKNOWN:\n- The exact cause of the unusual sounds cannot be determined without further investigation.\n\nNEXT_STEP:\n- Collect vibration measurements to analyze the frequency and amplitude of the unusual sounds.",
+        "latency_seconds": 0.989,
+        "prompt_tokens": 254,
+        "completion_tokens": 117,
+        "tokens_per_second": 119.61512801396609,
+        "finish_reason": "stop"
+    }
+]

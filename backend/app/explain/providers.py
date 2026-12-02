@@ -20,8 +20,13 @@ def evidence_prompt(evidence: dict) -> str:
     return (
         "Rewrite this evidence as fluent concise text. Return only JSON with keys "
         "summary, likely_cause, recommended_action, confidence_note. Use only the supplied evidence. "
-        "Do not invent measurements or name an unsupported fault type. If the CNN hint is uncertain, "
-        "do not guess a type. The input below is the complete evidence.\n" + json.dumps(evidence, sort_keys=True)
+        "Preserve every feature name, z-score sign, and direction ('high' or 'low') exactly—never describe "
+        "a 'low' or negative-z feature as high/elevated/increased, or a 'high' feature as low/decreased. "
+        "Describe risk_index as a heuristic 0-100 risk index, never as a percentage (%) or probability. "
+        "Do not invent measurements, physical causes (such as wear, lubrication, misalignment, or electrical faults), "
+        "or unsupported fault types. If the CNN hint is uncertain or null, do not guess a fault type. "
+        "Do not name any other machine part. The input below is the complete evidence.\n"
+        + json.dumps(evidence, sort_keys=True)
     )
 
 

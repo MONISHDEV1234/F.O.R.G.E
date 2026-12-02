@@ -2,14 +2,35 @@
 app/core/config.py — Pydantic v2 settings loaded once at startup.
 Every secret comes from the .env file (never hard-coded here).
 """
+import os
 from pathlib import Path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+
+
+def _export_root_env_defaults() -> None:
+    """Populate os.environ from repo-root .env for modules using os.getenv()."""
+    if not _ROOT_ENV.is_file():
+        return
+    for raw_line in _ROOT_ENV.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, val)
+
+
+_export_root_env_defaults()
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=Path(__file__).parent.parent.parent / ".env",
+        env_file=_ROOT_ENV,
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",

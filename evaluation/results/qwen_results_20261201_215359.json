@@ -1,0 +1,68 @@
+[
+    {
+        "test_id": "VIB-001",
+        "scenario": "High-frequency vibration",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- The spindle bearing is experiencing increased wear or degradation.\n- There is an imbalance in the spindle bearing.\n- The spindle bearing is experiencing a misalignment.\n\nCONFIRMED_OBSERVATIONS:\n- Increased high-frequency vibration energy in the spindle bearing.\n\nUNKNOWN:\n- The exact cause of the increased vibration energy is unknown.\n\nNEXT_STEP:\n- Conduct a detailed inspection of the spindle bearing to identify any signs of wear, imbalance, or misalignment.",
+        "latency_seconds": 0.47,
+        "prompt_tokens": 256,
+        "completion_tokens": 95,
+        "tokens_per_second": 226.68464066867148,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-002",
+        "scenario": "Increased RMS vibration",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- Increased bearing wear or contamination\n- Improper lubrication or lack of lubrication\n- Misalignment or imbalance of the motor shaft\n- Loose or damaged mounting bolts\n\nCONFIRMED_OBSERVATIONS:\n- Increase in overall RMS vibration\n\nUNKNOWN:\n- Lack of frequency spectrum prevents identification of specific vibration frequencies\n\nNEXT_STEP:\n- Perform a vibration analysis with frequency spectrum to identify specific vibration frequencies and their sources.",
+        "latency_seconds": 0.416,
+        "prompt_tokens": 254,
+        "completion_tokens": 90,
+        "tokens_per_second": 220.546509293929,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-003",
+        "scenario": "Bearing envelope analysis",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- The peaks in the bearing envelope spectrum could indicate a defect in the bearing, possibly due to wear or misalignment.\n- The calculated defect frequency could be an artifact of the measurement or analysis process.\n\nCONFIRMED_OBSERVATIONS:\n- Peaks in the bearing envelope spectrum near a calculated defect frequency.\n\nUNKNOWN:\n- The exact nature of the defect (e.g., type of wear, cause of misalignment) cannot be determined from the spectrum alone.\n- Additional evidence such as vibration measurements, bearing inspection, or historical data may be required to confirm the presence of a fault.\n\nNEXT_STEP:\n- Collect vibration measurements and perform a detailed bearing inspection to confirm the presence of a defect.",
+        "latency_seconds": 0.672,
+        "prompt_tokens": 252,
+        "completion_tokens": 143,
+        "tokens_per_second": 216.00999122269263,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-004",
+        "scenario": "Shaft misalignment",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- Misalignment between the rotating components\n- Loose bearing or bearing housing\n- Improper lubrication or contamination\n- Imbalance in the rotating components\n\nCONFIRMED_OBSERVATIONS:\n- Elevated vibration at 2x running speed\n\nUNKNOWN:\n- Lack of phase or alignment measurements\n\nNEXT_STEP:\n- Perform a vibration analysis to identify the specific cause of the elevated vibration.",
+        "latency_seconds": 0.387,
+        "prompt_tokens": 254,
+        "completion_tokens": 83,
+        "tokens_per_second": 218.51399821991038,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-005",
+        "scenario": "Mechanical looseness",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- The machine is experiencing wear and tear on its moving parts, leading to increased vibration.\n- There is a misalignment between the machine's components, causing vibrations.\n- The machine is operating at an incorrect speed, leading to vibrations.\n\nCONFIRMED_OBSERVATIONS:\n- Increased vibration with multiple harmonics of running speed.\n\nUNKNOWN:\n- The exact cause of the increased vibration is not clear from the evidence provided.\n\nNEXT_STEP:\n- Conduct a vibration analysis to identify the specific harmonic frequencies and their amplitude. This will help in determining the source of the increased vibration.",
+        "latency_seconds": 0.552,
+        "prompt_tokens": 250,
+        "completion_tokens": 120,
+        "tokens_per_second": 220.64045062567325,
+        "finish_reason": "stop"
+    },
+    {
+        "test_id": "VIB-006",
+        "scenario": "Insufficient evidence",
+        "status": "success",
+        "response": "POSSIBLE_CAUSES:\n- The machine is experiencing a malfunction that is not detected by the sensors.\n- The operator is misinterpreting the sound as unusual, possibly due to background noise or a normal operational sound.\n- The machine is operating at a higher temperature than usual, which could be causing the unusual sound.\n\nCONFIRMED_OBSERVATIONS:\n- Operator reports: The machine sounds unusual.\n\nUNKNOWN:\n- The specific cause of the unusual sound cannot be determined from the available evidence.\n- The machine's operating temperature is not known.\n- There is no acoustic or vibration data to confirm or deny the unusual sound.",
+        "latency_seconds": 0.581,
+        "prompt_tokens": 254,
+        "completion_tokens": 125,
+        "tokens_per_second": 218.05801750091445,
+        "finish_reason": "stop"
+    }
+]

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="380" viewBox="0 0 740 380" style="background:#ffffff;font-family:system-ui,-apple-system,sans-serif">
+<text x="370.0" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#111827">Throughput Scaling: 1 Machine vs 3 Concurrent Machines (pps)</text>
+
+<line x1="80" y1="300" x2="690" y2="300" stroke="#374151" stroke-width="1.5"/>
+<line x1="80" y1="60" x2="80" y2="300" stroke="#374151" stroke-width="1.5"/>
+<line x1="80" y1="300.0" x2="690" y2="300.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="72" y="304.0" text-anchor="end" font-size="11" fill="#374151">0</text>
+<line x1="80" y1="260.0" x2="690" y2="260.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="72" y="264.0" text-anchor="end" font-size="11" fill="#374151">5</text>
+<line x1="80" y1="220.0" x2="690" y2="220.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="72" y="224.0" text-anchor="end" font-size="11" fill="#374151">10</text>
+<line x1="80" y1="180.0" x2="690" y2="180.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="72" y="184.0" text-anchor="end" font-size="11" fill="#374151">15</text>
+<line x1="80" y1="140.0" x2="690" y2="140.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="72" y="144.0" text-anchor="end" font-size="11" fill="#374151">20</text>
+<line x1="80" y1="100.0" x2="690" y2="100.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="72" y="104.0" text-anchor="end" font-size="11" fill="#374151">25</text>
+<line x1="80" y1="60.0" x2="690" y2="60.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="72" y="64.0" text-anchor="end" font-size="11" fill="#374151">30</text>
+<rect x="115.0" y="292.0" width="24" height="8.0" fill="#3b82f6"/>
+<text x="127.0" y="288.0" text-anchor="middle" font-size="10" fill="#111827">1.0</text>
+<rect x="143.0" y="288.0" width="24" height="12.0" fill="#10b981"/>
+<text x="155.0" y="284.0" text-anchor="middle" font-size="10" fill="#111827">1.5</text>
+<text x="141.0" y="320" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">1 Hz</text>
+<rect x="237.0" y="262.4" width="24" height="37.6" fill="#3b82f6"/>
+<text x="249.0" y="258.4" text-anchor="middle" font-size="10" fill="#111827">4.7</text>
+<rect x="265.0" y="260.2" width="24" height="39.8" fill="#10b981"/>
+<text x="277.0" y="256.2" text-anchor="middle" font-size="10" fill="#111827">5.0</text>
+<text x="263.0" y="320" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">5 Hz</text>
+<rect x="359.0" y="224.0" width="24" height="76.0" fill="#3b82f6"/>
+<text x="371.0" y="220.0" text-anchor="middle" font-size="10" fill="#111827">9.5</text>
+<rect x="387.0" y="220.6" width="24" height="79.4" fill="#10b981"/>
+<text x="399.0" y="216.6" text-anchor="middle" font-size="10" fill="#111827">9.9</text>
+<text x="385.0" y="320" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">10 Hz</text>
+<rect x="481.0" y="195.2" width="24" height="104.8" fill="#3b82f6"/>
+<text x="493.0" y="191.2" text-anchor="middle" font-size="10" fill="#111827">13.1</text>
+<rect x="509.0" y="137.8" width="24" height="162.2" fill="#10b981"/>
+<text x="521.0" y="133.8" text-anchor="middle" font-size="10" fill="#111827">20.3</text>
+<text x="507.0" y="320" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">25 Hz</text>
+<rect x="603.0" y="130.7" width="24" height="169.3" fill="#3b82f6"/>
+<text x="615.0" y="126.7" text-anchor="middle" font-size="10" fill="#111827">21.2</text>
+<rect x="631.0" y="115.2" width="24" height="184.8" fill="#10b981"/>
+<text x="643.0" y="111.2" text-anchor="middle" font-size="10" fill="#111827">23.1</text>
+<text x="629.0" y="320" text-anchor="middle" font-size="11" font-weight="600" fill="#111827">30 Hz</text>
+<rect x="420" y="345" width="12" height="12" fill="#3b82f6"/><text x="436" y="355" font-size="11" fill="#111827">1 Machine</text>
+<rect x="520" y="345" width="12" height="12" fill="#10b981"/><text x="536" y="355" font-size="11" fill="#111827">3 Concurrent Machines</text>
+</svg>

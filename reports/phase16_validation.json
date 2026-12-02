@@ -1,0 +1,36 @@
+{
+  "phase": 16,
+  "title": "Final Reliability and Release Closure",
+  "date": "2026-12-02",
+  "verdict": "CONDITIONAL PASS",
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 152,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 0,
+    "duration_seconds": 50.00
+  },
+  "database_10min_test": {
+    "duration_s": 600.92,
+    "raw_records_inserted": 535428,
+    "raw_records_remaining": 106488,
+    "downsampled_records_total": 21600,
+    "deleted_expired_records": 428940,
+    "ingest_throughput_pps": 49.5,
+    "ingest_latency_avg_ms": 0.185,
+    "ingest_latency_p95_ms": 0.392,
+    "lock_errors": 0,
+    "max_db_mb": 18.16,
+    "max_wal_mb": 5.36,
+    "max_retention_duration_ms": 117.47
+  },
+  "sustained_60s_per_machine_benchmark": {
+    "1x10Hz": {"agg_pps": 9.96, "per_m_pps": 9.96, "accepted": 600, "persisted_rows": 10800, "q_after_gen": 0},
+    "3x10Hz": {"agg_pps": 29.79, "per_m_pps": 9.93, "accepted": 1800, "persisted_rows": 32400, "q_after_gen": 0},
+    "5x10Hz": {"agg_pps": 43.82, "per_m_pps": 8.76, "accepted": 3000, "persisted_rows": 54000, "q_after_gen": 237},
+    "1x30Hz": {"agg_pps": 29.74, "per_m_pps": 29.74, "accepted": 1800, "persisted_rows": 32400, "q_after_gen": 0},
+    "3x30Hz": {"agg_pps": 37.86, "per_m_pps": 12.62, "accepted": 5400, "persisted_rows": 97200, "q_after_gen": 255},
+    "5x30Hz": {"agg_pps": 42.34, "per_m_pps": 8.47, "accepted": 9000, "persisted_rows": 162000, "q_after_gen": 252}
+  }
+}

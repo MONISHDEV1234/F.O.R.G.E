@@ -1,0 +1,66 @@
+{
+  "phase": 6,
+  "date": "2026-12-02",
+  "project_dir": "/home/dark/Documents/FORGE/forge-ml-extras",
+  "verdict": "PASS",
+  "software_only": true,
+  "model_and_thresholds_modified": false,
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 123,
+    "failed": 0,
+    "warnings": 5,
+    "duration_s": 33.49,
+    "virtual_lab_tests_passed": 16
+  },
+  "available_scenarios": [
+    "healthy_baseline",
+    "load_transition",
+    "rpm_transition",
+    "bearing_fault",
+    "multi_machine",
+    "sensor_disconnect",
+    "combined_robustness"
+  ],
+  "available_fault_types": [
+    "healthy",
+    "inner_race",
+    "outer_race",
+    "ball_defect",
+    "shaft_imbalance",
+    "misalignment",
+    "mechanical_looseness",
+    "transient_shock"
+  ],
+  "scenario_runs": {
+    "healthy_baseline": {"generated": 60, "submitted": 60, "accepted": 60, "rejected": 0, "errors": 0, "avg_ms": 129.09, "p95_ms": 596.84},
+    "load_transition": {"generated": 60, "submitted": 60, "accepted": 60, "rejected": 0, "errors": 0, "avg_ms": 104.72, "p95_ms": 140.7},
+    "rpm_transition": {"generated": 60, "submitted": 60, "accepted": 60, "rejected": 0, "errors": 0, "avg_ms": 99.11, "p95_ms": 129.19},
+    "bearing_fault": {"generated": 60, "submitted": 60, "accepted": 60, "rejected": 0, "errors": 0, "avg_ms": 106.84, "p95_ms": 210.41},
+    "multi_machine": {"generated": 180, "submitted": 180, "accepted": 180, "rejected": 0, "errors": 0, "avg_ms": 226.62, "p95_ms": 1298.14},
+    "sensor_disconnect": {"generated": 45, "submitted": 45, "accepted": 45, "rejected": 0, "errors": 0, "avg_ms": 108.48, "p95_ms": 162.03},
+    "combined_robustness": {"generated": 180, "submitted": 180, "accepted": 171, "rejected": 9, "errors": 0, "avg_ms": 220.57, "p95_ms": 1041.07}
+  },
+  "performance_30hz_summary": {
+    "1_machine_30hz_pps": 10.55,
+    "3_machines_30hz_pps": 29.4,
+    "5_machines_30hz_pps": 29.49
+  },
+  "files_created": [
+    "backend/app/virtual_lab/__init__.py",
+    "backend/app/virtual_lab/models.py",
+    "backend/app/virtual_lab/signals.py",
+    "backend/app/virtual_lab/scenarios.py",
+    "backend/app/virtual_lab/runner.py",
+    "backend/app/virtual_lab/__main__.py",
+    "backend/tests/test_virtual_lab.py",
+    "reports/phase6_design.md",
+    "reports/phase6_validation.md",
+    "reports/phase6_validation.json",
+    "reports/phase6_figures/healthy_vs_faulted_traces.svg",
+    "reports/phase6_figures/load_and_disconnect_timeline.svg",
+    "reports/phase6_figures/scenario_packet_accounting.svg",
+    "reports/phase6_figures/vlab_throughput_scaling.svg"
+  ],
+  "files_modified": []
+}

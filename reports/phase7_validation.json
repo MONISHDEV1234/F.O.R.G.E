@@ -1,0 +1,55 @@
+{
+  "phase": 7,
+  "date": "2026-12-02",
+  "project_dir": "/home/dark/Documents/FORGE/forge-ml-extras",
+  "verdict": "CONDITIONAL PASS",
+  "software_only": true,
+  "seeds": [42, 0, 1, 7, 99],
+  "pytest_suite": {
+    "command": "backend/venv/bin/pytest -q backend/tests",
+    "passed": 123,
+    "failed": 0,
+    "warnings": 5,
+    "duration_s": 38.04
+  },
+  "healthy_fpr_m_plus_pct": {
+    "nominal_3200_0_4": {"mean": 6.59, "std": 10.03},
+    "low_rpm_1200": {"mean": 9.41, "std": 15.54},
+    "high_load_0_85": {"mean": 7.29, "std": 11.39},
+    "elevated_noise_2x": {"mean": 11.53, "std": 13.52},
+    "slow_drift": {"mean": 52.0, "std": 20.1},
+    "gradual_load_shift_transition": {"steady": 0.0, "transition": 93.44},
+    "sudden_load_step_transition": {"steady": 0.0, "transition": 97.7},
+    "rpm_ramp_transition": {"steady": 0.0, "transition": 96.72}
+  },
+  "fault_detection_5_seeds": {
+    "inner_race": {"tpr_m_mean": 99.0, "tpr_o_mean": 95.5, "peak_ema_mean": 98.16, "lat_m_pkts": 0.4, "rec_pkts": 25.6},
+    "outer_race": {"tpr_m_mean": 99.0, "tpr_o_mean": 95.5, "peak_ema_mean": 97.14, "lat_m_pkts": 0.4, "rec_pkts": 25.6},
+    "ball_defect": {"tpr_m_mean": 99.0, "tpr_o_mean": 95.5, "peak_ema_mean": 97.85, "lat_m_pkts": 0.4, "rec_pkts": 25.6},
+    "shaft_imbalance": {"tpr_m_mean": 98.5, "tpr_o_mean": 94.5, "peak_ema_mean": 94.26, "lat_m_pkts": 0.6, "rec_pkts": 25.4},
+    "misalignment": {"tpr_m_mean": 98.5, "tpr_o_mean": 93.0, "peak_ema_mean": 89.25, "lat_m_pkts": 0.6, "rec_pkts": 24.8},
+    "mechanical_looseness": {"tpr_m_mean": 98.0, "tpr_o_mean": 94.5, "peak_ema_mean": 96.9, "lat_m_pkts": 0.8, "rec_pkts": 25.2},
+    "transient_shock": {"tpr_m_mean": 98.0, "tpr_o_mean": 91.0, "peak_ema_mean": 94.32, "lat_m_pkts": 0.4, "rec_pkts": 26.2}
+  },
+  "five_machine_isolation": {
+    "generated": 434,
+    "accepted": 434,
+    "rejected": 0,
+    "errors": 0,
+    "m0_healthy": {"risk": 20.54, "namur": "N"},
+    "m1_inner": {"risk": 98.02, "namur": "F"},
+    "m2_outer": {"risk": 96.96, "namur": "F"},
+    "m3_reconnected": {"risk": 15.94, "namur": "N"},
+    "m4_after_reset": {"risk": 0.0, "namur": "C"}
+  },
+  "files_modified": [],
+  "reports_and_figures": [
+    "reports/phase7_validation_plan.md",
+    "reports/phase7_validation.md",
+    "reports/phase7_validation.json",
+    "reports/phase7_figures/fault_detection_and_recovery_timeline.svg",
+    "reports/phase7_figures/healthy_load_transition.svg",
+    "reports/phase7_figures/per_fault_detection_rates.svg",
+    "reports/phase7_figures/multi_machine_isolation.svg"
+  ]
+}

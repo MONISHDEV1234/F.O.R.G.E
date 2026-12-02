@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="380" viewBox="0 0 840 380">
+<rect width="840" height="380" fill="#fff"/>
+<text x="420.0" y="26" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#111">Phase 11 Fault M+ TPR Across Operating Points (5 Seeds)</text>
+<line x1="75" y1="50" x2="75" y2="290" stroke="#333" stroke-width="1.5"/>
+<line x1="75" y1="290" x2="810" y2="290" stroke="#333" stroke-width="1.5"/>
+<text x="18" y="170.0" transform="rotate(-90 18 170.0)" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#333">True Positive Rate (%)</text>
+<line x1="75" y1="290.0" x2="810" y2="290.0" stroke="#eee"/>
+<text x="69" y="294.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">0.0</text>
+<line x1="75" y1="230.0" x2="810" y2="230.0" stroke="#eee"/>
+<text x="69" y="234.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">28.2</text>
+<line x1="75" y1="170.0" x2="810" y2="170.0" stroke="#eee"/>
+<text x="69" y="174.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">56.4</text>
+<line x1="75" y1="110.0" x2="810" y2="110.0" stroke="#eee"/>
+<text x="69" y="114.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">84.6</text>
+<line x1="75" y1="50.0" x2="810" y2="50.0" stroke="#eee"/>
+<text x="69" y="54.0" text-anchor="end" font-family="sans-serif" font-size="10" fill="#555">112.8</text>
+<rect x="88.1" y="82.3" width="23.6" height="207.7" fill="#16a34a"/>
+<rect x="114.4" y="82.3" width="23.6" height="207.7" fill="#2563eb"/>
+<rect x="140.6" y="82.3" width="23.6" height="207.7" fill="#7c3aed"/>
+<text x="127.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">inner race</text>
+<rect x="193.1" y="82.3" width="23.6" height="207.7" fill="#16a34a"/>
+<rect x="219.4" y="82.3" width="23.6" height="207.7" fill="#2563eb"/>
+<rect x="245.6" y="82.3" width="23.6" height="207.7" fill="#7c3aed"/>
+<text x="232.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">outer race</text>
+<rect x="298.1" y="82.3" width="23.6" height="207.7" fill="#16a34a"/>
+<rect x="324.4" y="82.3" width="23.6" height="207.7" fill="#2563eb"/>
+<rect x="350.6" y="82.3" width="23.6" height="207.7" fill="#7c3aed"/>
+<text x="337.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">ball defect</text>
+<rect x="403.1" y="82.3" width="23.6" height="207.7" fill="#16a34a"/>
+<rect x="429.4" y="83.4" width="23.6" height="206.6" fill="#2563eb"/>
+<rect x="455.6" y="82.3" width="23.6" height="207.7" fill="#7c3aed"/>
+<text x="442.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">shaft imbalance</text>
+<rect x="508.1" y="82.3" width="23.6" height="207.7" fill="#16a34a"/>
+<rect x="534.4" y="82.3" width="23.6" height="207.7" fill="#2563eb"/>
+<rect x="560.6" y="82.3" width="23.6" height="207.7" fill="#7c3aed"/>
+<text x="547.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">misalignment</text>
+<rect x="613.1" y="82.3" width="23.6" height="207.7" fill="#16a34a"/>
+<rect x="639.4" y="82.3" width="23.6" height="207.7" fill="#2563eb"/>
+<rect x="665.6" y="82.3" width="23.6" height="207.7" fill="#7c3aed"/>
+<text x="652.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">mechanical looseness</text>
+<rect x="718.1" y="81.3" width="23.6" height="208.7" fill="#16a34a"/>
+<rect x="744.4" y="82.3" width="23.6" height="207.7" fill="#2563eb"/>
+<rect x="770.6" y="82.3" width="23.6" height="207.7" fill="#7c3aed"/>
+<text x="757.5" y="306" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#222">transient shock</text>
+<rect x="85" y="356" width="12" height="12" fill="#16a34a"/>
+<text x="101" y="366" font-family="sans-serif" font-size="11" fill="#222">3200 RPM / 0.40</text>
+<rect x="295" y="356" width="12" height="12" fill="#2563eb"/>
+<text x="311" y="366" font-family="sans-serif" font-size="11" fill="#222">1200 RPM / 0.25</text>
+<rect x="505" y="356" width="12" height="12" fill="#7c3aed"/>
+<text x="521" y="366" font-family="sans-serif" font-size="11" fill="#222">3200 RPM / 0.85</text>
+</svg>
