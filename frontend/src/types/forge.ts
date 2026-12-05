@@ -124,6 +124,47 @@ export interface AlertRecord {
   top_sensor: string | null
   explanation: string | null
   explain_src: string | null
+  status?: AlertStatus
+  last_ts?: number | null
+  peak_risk?: number | null
+  occurrences?: number
+  acked_by?: string | null
+  acked_at?: number | null
+  resolved_by?: string | null
+  resolved_at?: number | null
+  resolution_note?: string | null
+}
+
+export type AlertStatus = 'open' | 'acknowledged' | 'resolved'
+
+export interface AlertSummary {
+  open: number
+  acknowledged: number
+  unresolved: number
+  by_state: Partial<Record<NamurCode, number>>
+  by_machine: Record<string, { open: number; acknowledged: number; worst: NamurCode }>
+}
+
+export type WorkOrderStatus = 'pending' | 'approved' | 'done' | 'rejected'
+export type WorkOrderPriority = 'low' | 'normal' | 'high' | 'urgent'
+
+export interface WorkOrder {
+  id: number
+  alert_id: number | null
+  machine_id: string
+  part_id: string
+  title: string | null
+  suggested: string | null
+  notes: string | null
+  priority: WorkOrderPriority
+  status: WorkOrderStatus
+  created_at: number
+  created_by: string | null
+  approved_by: string | null
+  approved_at: number | null
+  completed_by: string | null
+  completed_at: number | null
+  updated_at: number | null
 }
 
 export interface AlertPage {

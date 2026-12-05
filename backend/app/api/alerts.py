@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.core.db import fetchall, fetchone
+from app.core.security import actor_name, auth_guard
+from app.services import alert_service
 
 router = APIRouter()
 
@@ -17,9 +20,17 @@ def _filters(
     state: str | None,
     since: float | None,
     until: float | None,
+    status: str | None = None,
 ) -> tuple[str, list]:
     clauses: list[str] = []
     params: list = []
+    if status:
+        wanted = [x.strip().lower() for x in status.split(",") if x.strip()]
+        bad = [x for x in wanted if x not in alert_service.STATUSES]
+        if bad:
+            raise HTTPException(status_code=422, detail=f"Unknown status(es): {bad}; use {list(alert_service.STATUSES)}")
+        clauses.append(f"COALESCE(status, 'open') IN ({','.join('?' * len(wanted))})")
+        params.extend(wanted)
     if machine_id:
         clauses.append("machine_id = ?")
         params.append(machine_id)
@@ -34,7 +45,8 @@ def _filters(
         clauses.append(f"namur_state IN ({','.join('?' * len(codes))})")
         params.extend(codes)
     if since is not None:
-        clauses.append("ts >= ?")
+        # An episode is "in range" if it was still active after `since`.
+        clauses.append("COALESCE(last_ts, ts) >= ?")
         params.append(since)
     if until is not None:
         clauses.append("ts <= ?")
@@ -51,11 +63,58 @@ def list_alerts(
     state: str | None = Query(default=None, description="Comma-separated NAMUR codes, e.g. O,F"),
     since: float | None = Query(default=None, description="Unix seconds"),
     until: float | None = Query(default=None, description="Unix seconds"),
+    status: str | None = Query(default=None, description="Comma-separated: open, acknowledged, resolved"),
 ) -> dict:
-    where, params = _filters(machine_id, part_id, state, since, until)
+    where, params = _filters(machine_id, part_id, state, since, until, status)
     total = fetchone(f"SELECT COUNT(*) AS n FROM alerts{where}", tuple(params))["n"]
     rows = fetchall(
         f"SELECT * FROM alerts{where} ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?",
         tuple(params + [limit, offset]),
     )
     return {"alerts": [dict(r) for r in rows], "total": int(total), "limit": limit, "offset": offset}
+
+
+@router.get("/summary", summary="Counts of unresolved alert episodes (for badges)")
+def alert_summary() -> dict:
+    rows = fetchall(
+        """
+        SELECT machine_id, namur_state, COALESCE(status, 'open') AS status, COUNT(*) AS n
+        FROM alerts WHERE COALESCE(status, 'open') != 'resolved'
+        GROUP BY machine_id, namur_state, status
+        """
+    )
+    by_machine: dict[str, dict] = {}
+    totals = {"open": 0, "acknowledged": 0}
+    by_state: dict[str, int] = {}
+    for r in rows:
+        n = int(r["n"])
+        totals[r["status"]] = totals.get(r["status"], 0) + n
+        by_state[r["namur_state"]] = by_state.get(r["namur_state"], 0) + n
+        m = by_machine.setdefault(r["machine_id"], {"open": 0, "acknowledged": 0, "worst": "N"})
+        m[r["status"]] = m.get(r["status"], 0) + n
+        if "NCMOF".index(r["namur_state"]) > "NCMOF".index(m["worst"]):
+            m["worst"] = r["namur_state"]
+    return {**totals, "unresolved": sum(totals.values()), "by_state": by_state, "by_machine": by_machine}
+
+
+class AlertActionRequest(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+
+
+def _apply(action, alert_id: int, req: AlertActionRequest | None, claims: dict | None) -> dict:
+    try:
+        return action(alert_id, actor_name(claims), (req.note.strip() or None) if req and req.note else None)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"Alert {alert_id} not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.post("/{alert_id}/ack", summary="Acknowledge an alert episode")
+def acknowledge_alert(alert_id: int, req: AlertActionRequest | None = None, claims: dict | None = Depends(auth_guard)) -> dict:
+    return _apply(alert_service.acknowledge, alert_id, req, claims)
+
+
+@router.post("/{alert_id}/resolve", summary="Resolve (close) an alert episode")
+def resolve_alert(alert_id: int, req: AlertActionRequest | None = None, claims: dict | None = Depends(auth_guard)) -> dict:
+    return _apply(alert_service.resolve, alert_id, req, claims)

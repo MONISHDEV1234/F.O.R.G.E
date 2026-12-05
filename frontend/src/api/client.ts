@@ -1,6 +1,11 @@
 import type {
   AlertPage,
   AlertRecord,
+  AlertStatus,
+  AlertSummary,
+  WorkOrder,
+  WorkOrderPriority,
+  WorkOrderStatus,
   ChannelInfo,
   RiskHistory,
   TelemetryHistory,
@@ -120,6 +125,7 @@ export interface AlertQuery {
   machineId?: string
   partId?: string
   states?: string[]
+  statuses?: AlertStatus[]
   since?: number
   limit?: number
   offset?: number
@@ -140,6 +146,7 @@ export function fetchAlertPage(q: AlertQuery): Promise<AlertPage> {
       machine_id: q.machineId,
       part_id: q.partId,
       state: q.states?.length ? q.states.join(',') : undefined,
+      status: q.statuses?.length ? q.statuses.join(',') : undefined,
       since: q.since,
       limit: q.limit ?? 50,
       offset: q.offset ?? 0,
@@ -233,4 +240,43 @@ export function inferDataSource(machine: Pick<MachineSummary, 'machine_id' | 'pa
     return 'published synthetic'
   }
   return 'simulated'
+}
+
+export function fetchAlertSummary(): Promise<AlertSummary> {
+  return apiJson<AlertSummary>('/api/alerts/summary')
+}
+
+export function acknowledgeAlert(alertId: number, note?: string): Promise<AlertRecord> {
+  return apiJson(`/api/alerts/${alertId}/ack`, { method: 'POST', body: JSON.stringify({ note: note || null }) })
+}
+
+export function resolveAlert(alertId: number, note?: string): Promise<AlertRecord> {
+  return apiJson(`/api/alerts/${alertId}/resolve`, { method: 'POST', body: JSON.stringify({ note: note || null }) })
+}
+
+export async function fetchWorkOrders(status?: WorkOrderStatus[]): Promise<WorkOrder[]> {
+  const q = status?.length ? `?status=${status.join(',')}` : ''
+  const data = await apiJson<{ work_orders: WorkOrder[] }>(`/api/maintenance${q}`)
+  return data.work_orders
+}
+
+export interface NewWorkOrder {
+  alert_id?: number
+  machine_id?: string
+  part_id?: string
+  title?: string
+  suggested?: string
+  priority?: WorkOrderPriority
+  notes?: string
+}
+
+export function createWorkOrder(body: NewWorkOrder): Promise<WorkOrder> {
+  return apiJson('/api/maintenance', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function updateWorkOrder(
+  id: number,
+  body: { status?: WorkOrderStatus; notes?: string; priority?: WorkOrderPriority },
+): Promise<WorkOrder> {
+  return apiJson(`/api/maintenance/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
 }

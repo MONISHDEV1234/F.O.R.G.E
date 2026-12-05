@@ -38,6 +38,16 @@ Roles are `operator` (view), `engineer` (also run scenarios) and `admin` (also m
 3. **Anomaly Detection:** `MachineBaselineEngine` trains per-part `PartIsolationForest` (`n_estimators=150, contamination=0.02`) on healthy warmup windows (`BASELINE_WARMUP_SAMPLES=600`, 60 s at 10 Hz), smooths risk with `EMA_ALPHA=0.25`, and maps to NAMUR NE 107 (`N < 35 <= M < 55 <= O < 80 <= F`, `C` while collecting).
 4. **Non-Blocking Explanations (`local_llm -> gemini -> template`):** Returns deterministic template explanations immediately while optionally polishing explanations asynchronously via `llama.cpp` (`FORGE_EXPLAIN_LLM=1`), gated by `app/explain/validator.py` so ungrounded or invalid LLM outputs never reach the UI.
 
+## Alerts & Maintenance
+
+- **Alert episodes:** repeated O/F alarms on the same part are grouped into one episode (first seen, last seen,
+  number of alarms, peak risk, worst state) until the part has been quiet for 5 minutes or the episode is resolved.
+- **Lifecycle:** *Alerts* page → Acknowledge → Resolve (with an optional note). `GET /api/alerts?status=open,acknowledged`,
+  `POST /api/alerts/{id}/ack`, `POST /api/alerts/{id}/resolve`, `GET /api/alerts/summary` (nav badge counts).
+- **Work orders:** *Create work order* on an alert pre-fills the part's recommended action from
+  `config/machines/<type>.json`. Flow: pending → approved (engineer) → done; completing it resolves the alert.
+  API: `GET/POST /api/maintenance`, `PATCH /api/maintenance/{id}`.
+
 ## Local Qwen2.5 (`llama.cpp`) Setup (Optional)
 
 Judges can run FORGE **with zero local LLM setup** (`FORGE_EXPLAIN_LLM=0` default, using deterministic template explanations), or enable local Qwen2.5 explanations:
