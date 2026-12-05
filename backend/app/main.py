@@ -69,9 +69,10 @@ async def lifespan(app: FastAPI):
     # 3. Device keys
     load_env_keys()
 
-    # 4. Retention service
-    from app.services import retention_service
+    # 4. Retention service + risk-history writer
+    from app.services import history_service, retention_service
     retention_service.start()
+    history_service.start()
 
     # 5. Simulator connector (disable with FORGE_SIMULATOR=0 when real edge nodes feed /api/ingest)
     from app.connectors.simulator import get_simulator
@@ -97,6 +98,7 @@ async def lifespan(app: FastAPI):
     if sim_enabled:
         sim.stop()
     retention_service.stop()
+    history_service.stop()
     log.info("Shutting down.")
 
 

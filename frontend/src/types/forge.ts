@@ -125,3 +125,46 @@ export interface AlertRecord {
   explanation: string | null
   explain_src: string | null
 }
+
+export interface AlertPage {
+  alerts: AlertRecord[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface RiskPoint {
+  ts: number
+  risk: number
+  risk_max: number
+  namur: NamurCode
+}
+
+export interface RiskHistory {
+  machine_id: string
+  from: number
+  to: number
+  bucket_s: number
+  series: Record<string, RiskPoint[]>
+}
+
+export interface TelemetryPoint {
+  ts: number
+  mean: number
+  min: number
+  max: number
+}
+
+export interface TelemetryHistory {
+  machine_id: string
+  channel: string
+  from: number
+  to: number
+  bucket_s: number
+  points: TelemetryPoint[]
+}
+
+export interface ChannelInfo {
+  channel: string
+  part_id: string
+}

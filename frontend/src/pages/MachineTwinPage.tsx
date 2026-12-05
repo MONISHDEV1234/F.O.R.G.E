@@ -16,6 +16,7 @@ import {
   clearSimulatorOverrides,
   fetchMachine,
   fetchReplayFiles,
+  fetchRiskHistory,
   fetchScenarios,
   inferDataSource,
   setSimulatorOverrides,
@@ -38,6 +39,8 @@ interface RiskSample {
   t: string
   risk: number
 }
+
+const TREND_POINTS = 160
 
 const NAMUR_SEVERITY: Record<NamurCode, number> = {
   F: 4,
@@ -220,12 +223,36 @@ export function MachineTwinPage() {
     activePart
   const replayMeta = replayPart?.replay_meta ?? null
 
+  // Switching part used to keep plotting the previous part's samples. Start a fresh trend
+  // per part and seed it with the last 10 minutes the backend has recorded.
+  const activePartId = activePart?.part_id
+  useEffect(() => {
+    setHistory([])
+    if (!activePartId || offlineSimMode) return
+    let cancelled = false
+    fetchRiskHistory(machineId, 10, activePartId, 120)
+      .then((h) => {
+        if (cancelled) return
+        const seeded = (h.series[activePartId] ?? []).map((pt) => ({
+          t: new Date(pt.ts * 1000).toLocaleTimeString([], { hour12: false }),
+          risk: pt.risk,
+        }))
+        setHistory((prev) => [...seeded, ...prev].slice(-TREND_POINTS))
+      })
+      .catch(() => {
+        // history is optional; the live stream still fills the chart
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [machineId, activePartId, offlineSimMode])
+
   useEffect(() => {
     if (!activePart) return
     setHistory((prev) => {
       const label = new Date().toLocaleTimeString([], { hour12: false })
       const next = [...prev, { t: label, risk: Number(activePart.risk_ema.toFixed(1)) }]
-      return next.slice(-40)
+      return next.slice(-TREND_POINTS)
     })
     // Append one sample per new reading, not per re-render of the same snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps

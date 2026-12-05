@@ -33,6 +33,9 @@ Copy `.env.example` to `.env` and replace all placeholder values before use:
 | `RISK_EMA_ALPHA` | EMA smoothing factor `(0, 1)` for the risk index | `0.25` |
 | `FORGE_LOG_LEVEL` | Backend log level (`DEBUG`, `INFO`, `WARNING`) | `INFO` |
 | `RETENTION_RAW_HOURS` | Hours to retain raw 10 Hz rows before pruning | `24` |
+| `RETENTION_1S_DAYS` | Days to keep 1-second telemetry summaries (`telemetry_1s`) | `7` |
+| `RISK_HISTORY_DAYS` | Days to keep per-part risk history for trend charts | `7` |
+| `RISK_HISTORY_INTERVAL_S` | Seconds between stored risk samples per part | `5` |
 | `FORGE_EXPLAIN_LLM` | Enable optional LLM explanation polishing (`0` or `1`) | `0` |
 | `FORGE_EXPLAIN_PROVIDER` | Local LLM provider (`llama.cpp` or `ollama`) | `llama.cpp` |
 | `FORGE_EXPLAIN_ENDPOINT` | Local LLM OpenAI-compatible chat endpoint | `http://127.0.0.1:8080/v1/chat/completions` |

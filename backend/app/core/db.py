@@ -99,6 +99,20 @@ CREATE TABLE IF NOT EXISTS alerts (
     explain_src TEXT    -- 'template' | 'local_llm' | 'gemini'
 );
 
+CREATE TABLE IF NOT EXISTS risk_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id  TEXT NOT NULL,
+    part_id     TEXT NOT NULL,
+    ts          REAL NOT NULL,
+    risk        REAL NOT NULL,
+    namur       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_risk_hist_machine_ts ON risk_history(machine_id, ts);
+CREATE INDEX IF NOT EXISTS idx_risk_hist_ts ON risk_history(ts);
+CREATE INDEX IF NOT EXISTS idx_tel1s_machine_channel_ts ON telemetry_1s(machine_id, channel, bucket_ts);
+CREATE INDEX IF NOT EXISTS idx_tel1s_bucket_ts ON telemetry_1s(bucket_ts);
+CREATE INDEX IF NOT EXISTS idx_alerts_machine_ts ON alerts(machine_id, ts DESC);
+
 CREATE TABLE IF NOT EXISTS maintenance_log (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     alert_id     INTEGER REFERENCES alerts(id),

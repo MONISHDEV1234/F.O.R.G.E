@@ -29,6 +29,7 @@ from app.ml.isolation_forest import PartIsolationForest
 from app.ml.namur import NamurStatus, NAMUR_DEFINITIONS, map_namur, worst_namur
 from app.ml.registry import PartSpec, load_machine_spec
 from app.explain.chain import generate_explanation
+from app.services import history_service
 
 log = logging.getLogger("forge.ml.baseline")
 
@@ -173,6 +174,7 @@ class MachineBaselineEngine:
                         alpha = _ema_alpha()
                         rt.risk_ema = round(alpha * score.risk_raw + (1.0 - alpha) * rt.risk_ema, 2)
                     rt.namur = map_namur(rt.risk_ema, baseline_state="active")
+                    history_service.record(machine_id, part_id, ts, rt.risk_ema, rt.namur.code)
                     rt.attribution = compute_attribution(
                         feat_vec,
                         rt.feature_names,
@@ -269,6 +271,7 @@ class MachineBaselineEngine:
             alpha = _ema_alpha()
             rt.risk_ema = round(alpha * score.risk_raw + (1.0 - alpha) * rt.risk_ema, 2)
             rt.namur = map_namur(rt.risk_ema, baseline_state="active")
+            history_service.record(machine_id, "spindle", ts, rt.risk_ema, rt.namur.code)
             rt.attribution = compute_attribution(
                 row,
                 feature_names,
@@ -342,6 +345,7 @@ class MachineBaselineEngine:
             alpha = _ema_alpha()
             rt.risk_ema = round(alpha * score.risk_raw + (1.0 - alpha) * rt.risk_ema, 2)
             rt.namur = map_namur(rt.risk_ema, baseline_state="active")
+            history_service.record(machine_id, part_id, ts, rt.risk_ema, rt.namur.code)
             rt.attribution = compute_attribution(
                 row,
                 feature_names,
