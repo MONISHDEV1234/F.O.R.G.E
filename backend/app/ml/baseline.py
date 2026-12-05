@@ -241,6 +241,15 @@ class MachineBaselineEngine:
                 self._machines.pop(machine_id, None)
             self._ensure_machine(machine_id, machine_type)
 
+    def drop_machine(self, machine_id: str) -> None:
+        """Forget every in-memory model and buffer for a deleted machine."""
+        with self._lock_for(machine_id):
+            with self._registry_lock:
+                self._machines.pop(machine_id, None)
+            self._coverage_cache.pop(machine_id, None)
+        with self._registry_lock:
+            self._machine_locks.pop(machine_id, None)
+
     def fit_hust_spindle(self, machine_id: str, X_healthy: np.ndarray, feature_names: list[str]) -> None:
         """Fit a machine's 'spindle' part directly on 19-feature HUST healthy windows."""
         with self._lock_for(machine_id):

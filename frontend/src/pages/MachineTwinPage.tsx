@@ -26,6 +26,7 @@ import {
 } from '../api/client'
 import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
 import { DataSourceBadge } from '../components/DataSourceBadge'
+import { MachineAdminPanel } from '../components/MachineAdminPanel'
 import { MachineTwin3D } from '../components/MachineTwin3D'
 import { NamurBadge } from '../components/NamurBadge'
 import { useMachineStream } from '../hooks/useMachineStream'
@@ -136,6 +137,7 @@ export function MachineTwinPage() {
   const [selectedFile, setSelectedFile] = useState('')
   const [howItWorksOpen, setHowItWorksOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
 
   const [manualSliders, setManualSliders] = useState<Record<string, number>>({
     spindle_vib_rms: 0.3,
@@ -522,6 +524,16 @@ export function MachineTwinPage() {
               >
                 {advancedOpen ? 'Close Engineer' : 'Advanced / engineer'}
               </button>
+              {!offlineSimMode && (
+                <button
+                  type="button"
+                  data-testid="manage-machine-toggle"
+                  onClick={() => setManageOpen((v) => !v)}
+                  className="flex-1 rounded border border-slate-700 bg-slate-900/80 px-2 py-1 text-[10px] font-medium text-slate-200 hover:border-sky-400"
+                >
+                  {manageOpen ? 'Close manage' : 'Manage'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setHowItWorksOpen((v) => !v)}
@@ -531,6 +543,10 @@ export function MachineTwinPage() {
               </button>
             </div>
           </div>
+
+          {manageOpen && !offlineSimMode && (
+            <MachineAdminPanel machine={machine} onClose={() => setManageOpen(false)} />
+          )}
 
           {/* Scenario & Demo Controls */}
           <div className="uk-panel p-3 flex flex-col gap-2">

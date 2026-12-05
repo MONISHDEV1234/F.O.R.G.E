@@ -173,6 +173,20 @@ def _reset_other_parts_to_nominal(machine_id: str, keep_part: str | None = None)
     )
 
 
+def invalidate_replay(machine_id: str) -> None:
+    """Stop any running replay on this machine and force the next one to refit its baseline
+    (the in-memory models it relied on were just discarded)."""
+    global _replay_gen, _spindle_fitted, _active_scenario
+    if machine_id != "cnc_mill_01":
+        return
+    _replay_gen += 1
+    _spindle_fitted = False
+    _active_scenario = "healthy"
+    sim = get_simulator()
+    sim.clear_overrides(machine_id)
+    sim.set_fault(machine_id, "nominal")
+
+
 @router.get("/scenarios", summary="List available scenarios and dataset readiness", dependencies=[Depends(auth_guard)])
 def list_scenarios() -> dict:
     has_hust = _NPZ_PATH.exists()

@@ -150,6 +150,13 @@ def ingest(
 
 _part_cache_machines: set[str] = set()
 
+
+def forget_machine(machine_id: str) -> None:
+    """Drop the cached channel->part map so a re-registered machine reloads its config."""
+    _part_cache_machines.discard(machine_id)
+    for key in [k for k in _part_cache if k[0] == machine_id]:
+        del _part_cache[key]
+
 # Slow-ingest warnings are rate-limited per machine: under load they used to fire on
 # almost every packet (20k+ lines in 10 minutes) and the logging itself added latency.
 SLOW_INGEST_LOG_INTERVAL_S = 30.0
