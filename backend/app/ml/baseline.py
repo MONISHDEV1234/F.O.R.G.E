@@ -81,6 +81,8 @@ class PartRuntime:
     # Set after a saved baseline is loaded: do not score until the rolling window has refilled.
     refilling: bool = False
     refill_start_ts: float | None = None
+    # (detector, train_windows, feature_names) learned from live data, parked while a replay runs.
+    live_snapshot: tuple | None = None
 
 
 class MachineBaselineEngine:
@@ -299,6 +301,7 @@ class MachineBaselineEngine:
             rt = parts.get("spindle")
             if rt is None:
                 return
+            self._park_live_model(rt)
             rt.hust_override = True
             rt.feature_names = list(feature_names)
             rt.train_windows = [row.astype(np.float32) for row in X_healthy]
@@ -367,6 +370,7 @@ class MachineBaselineEngine:
             rt = parts.get(part_id)
             if rt is None:
                 return
+            self._park_live_model(rt)
             rt.hust_override = part_id == "spindle" and kind == "real_replay"
             rt.replay_override_kind = kind
             rt.feature_names = list(feature_names)
@@ -425,25 +429,45 @@ class MachineBaselineEngine:
                 rt.last_alert_ts = ts
                 self._persist_alert(machine_id, part_id, ts, rt)
 
+    @staticmethod
+    def _park_live_model(rt: PartRuntime) -> None:
+        """Keep the live-data baseline aside before a replay replaces the part's model."""
+        if rt.hust_override or rt.replay_override_kind is not None:
+            return  # already replaying; the parked model is still the live one
+        rt.live_snapshot = (rt.detector, rt.train_windows, rt.feature_names) if rt.detector.fitted else None
+
     def clear_part_replay(self, machine_id: str, part_id: str) -> None:
-        """Release replay override on a part so it returns to simulated telemetry."""
+        """
+        End a replay on a part and put its live baseline back. A part that is not
+        replaying is left untouched: discarding its model would make it re-learn from
+        whatever is arriving now, including an injected or real fault.
+        """
         with self._lock_for(machine_id):
             parts = self._machines.get(machine_id, {})
             rt = parts.get(part_id)
-            if rt is not None:
-                rt.hust_override = False
-                rt.replay_override_kind = None
-                rt.active_fault_mode = None
-                rt.replay_meta = None
+            if rt is None or not (rt.hust_override or rt.replay_override_kind is not None):
+                return
+            rt.hust_override = False
+            rt.replay_override_kind = None
+            rt.active_fault_mode = None
+            rt.replay_meta = None
+            rt.latest_sensors = {}
+            rt.buffer = TimeRollingBuffer(window_seconds=2.0, min_samples=3)
+            rt.attribution = None
+            rt.fault_type_hint = None
+            if rt.live_snapshot is not None:
+                rt.detector, rt.train_windows, rt.feature_names = rt.live_snapshot
+                rt.live_snapshot = None
+                rt.refilling = True
+                rt.refill_start_ts = None
+                rt.risk_raw = rt.risk_ema = 10.0
+                rt.namur = map_namur(10.0, baseline_state="active")
+            else:
                 rt.feature_names = feature_names_for_sensors(rt.spec.sensors)
-                rt.buffer = TimeRollingBuffer(window_seconds=2.0, min_samples=3)
                 rt.detector = PartIsolationForest()
                 rt.train_windows = []
-                rt.risk_raw = 0.0
-                rt.risk_ema = 0.0
+                rt.risk_raw = rt.risk_ema = 0.0
                 rt.namur = NAMUR_DEFINITIONS["C"]
-                rt.attribution = None
-                rt.fault_type_hint = None
 
     def set_machine_fault_mode(self, machine_id: str, part_faults: dict[str, str | None]) -> None:
         """Annotate active fault_mode per part for recommendation lookup."""
