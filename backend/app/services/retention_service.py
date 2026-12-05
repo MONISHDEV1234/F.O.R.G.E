@@ -68,11 +68,14 @@ def run_retention_cycle(max_batches: int = 20, check_stop: bool = False) -> dict
     t0 = time.monotonic()
     downsampled = _downsample_pass(max_batches=max_batches, check_stop=check_stop)
     pruned = _prune_raw(max_batches=max_batches, check_stop=check_stop)
+    pruned_summaries = _prune_summaries(max_batches=max_batches, check_stop=check_stop)
     busy, log_frames, ckpt_frames = checkpoint_wal("PASSIVE")
     elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
     return {
         "downsampled_buckets": downsampled,
         "pruned_rows": pruned,
+        "pruned_1s_rows": pruned_summaries["telemetry_1s"],
+        "pruned_risk_history_rows": pruned_summaries["risk_history"],
         "wal_busy": busy,
         "wal_log_frames": log_frames,
         "wal_checkpointed_frames": ckpt_frames,
@@ -216,6 +219,35 @@ def _prune_raw(max_batches: int = 20, check_stop: bool = False) -> int:
     if total_deleted:
         log.info("Pruned %d raw telemetry rows (older than %dh)", total_deleted, settings.retention_raw_hours)
     return total_deleted
+
+
+def _prune_table(table: str, ts_column: str, cutoff: float, max_batches: int, check_stop: bool) -> int:
+    total = 0
+    for _ in range(max_batches):
+        if check_stop and _stop.is_set():
+            break
+        cur = execute(
+            f"DELETE FROM {table} WHERE id IN (SELECT id FROM {table} WHERE {ts_column} < ? LIMIT ?)",
+            (cutoff, PRUNE_BATCH_ROWS),
+            commit=True,
+        )
+        deleted = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+        total += deleted
+        if deleted < PRUNE_BATCH_ROWS:
+            break
+    return total
+
+
+def _prune_summaries(max_batches: int = 20, check_stop: bool = False) -> dict[str, int]:
+    """Expire 1-second summaries and risk-history samples (both grew without bound before)."""
+    now = time.time()
+    pruned = {
+        "telemetry_1s": _prune_table("telemetry_1s", "bucket_ts", now - settings.retention_1s_days * 86400, max_batches, check_stop),
+        "risk_history": _prune_table("risk_history", "ts", now - settings.risk_history_days * 86400, max_batches, check_stop),
+    }
+    if any(pruned.values()):
+        log.info("Pruned expired summaries: %s", pruned)
+    return pruned
 
 
 def start() -> None:

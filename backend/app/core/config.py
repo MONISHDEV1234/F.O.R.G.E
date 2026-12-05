@@ -58,6 +58,9 @@ class Settings(BaseSettings):
 
     # Retention
     retention_raw_hours: int = 24
+    retention_1s_days: int = 7          # 1-second telemetry summaries
+    risk_history_days: int = 7          # per-part risk trend samples
+    risk_history_interval_s: float = 5.0
 
     # LLM – local
     local_llm_model_path: str = ""

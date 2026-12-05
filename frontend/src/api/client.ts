@@ -1,5 +1,9 @@
 import type {
+  AlertPage,
   AlertRecord,
+  ChannelInfo,
+  RiskHistory,
+  TelemetryHistory,
   DataSourceKind,
   MachineSummary,
   ReplayFileItem,
@@ -110,6 +114,54 @@ export async function fetchMachine(machineId: string): Promise<MachineSummary> {
 export async function fetchAlerts(limit = 50): Promise<AlertRecord[]> {
   const data = await apiJson<{ alerts?: AlertRecord[] }>(`/api/alerts?limit=${limit}`)
   return data.alerts ?? []
+}
+
+export interface AlertQuery {
+  machineId?: string
+  partId?: string
+  states?: string[]
+  since?: number
+  limit?: number
+  offset?: number
+}
+
+function queryString(params: Record<string, string | number | undefined>): string {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '') q.set(k, String(v))
+  }
+  const str = q.toString()
+  return str ? `?${str}` : ''
+}
+
+export function fetchAlertPage(q: AlertQuery): Promise<AlertPage> {
+  return apiJson<AlertPage>(
+    `/api/alerts${queryString({
+      machine_id: q.machineId,
+      part_id: q.partId,
+      state: q.states?.length ? q.states.join(',') : undefined,
+      since: q.since,
+      limit: q.limit ?? 50,
+      offset: q.offset ?? 0,
+    })}`,
+  )
+}
+
+export function fetchRiskHistory(machineId: string, minutes: number, partId?: string, maxPoints = 300): Promise<RiskHistory> {
+  return apiJson<RiskHistory>(
+    `/api/history/${encodeURIComponent(machineId)}/risk${queryString({ minutes, part_id: partId, max_points: maxPoints })}`,
+  )
+}
+
+export function fetchTelemetryHistory(machineId: string, channel: string, minutes: number, maxPoints = 300): Promise<TelemetryHistory> {
+  return apiJson<TelemetryHistory>(
+    `/api/history/${encodeURIComponent(machineId)}/telemetry${queryString({ channel, minutes, max_points: maxPoints })}`,
+  )
+}
+
+export async function fetchChannels(machineId: string): Promise<ChannelInfo[]> {
+  const data = await apiJson<{ channels: ChannelInfo[] }>(`/api/history/${encodeURIComponent(machineId)}/channels`)
+  return data.channels
 }
 
 export async function fetchScenarios(): Promise<{
