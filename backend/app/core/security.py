@@ -167,6 +167,11 @@ def require_auth_if_enabled(min_role: str = "operator", allow_query_token: bool 
     return _dep
 
 
+def actor_name(claims: dict | None) -> str:
+    """Username to record in audit columns ('local' when authentication is disabled)."""
+    return str(claims.get("sub")) if claims and claims.get("sub") else "local"
+
+
 auth_guard = require_auth_if_enabled()
 engineer_guard = require_auth_if_enabled("engineer")
 admin_guard = require_auth_if_enabled("admin")

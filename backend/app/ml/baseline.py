@@ -21,7 +21,6 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from app.core.config import settings
-from app.core.db import execute
 from app.features.extractors import extract_part_features, feature_names_for_sensors
 from app.features.windows import TimeRollingBuffer
 from app.ml.attribution import AttributionResult, compute_attribution
@@ -29,11 +28,23 @@ from app.ml.isolation_forest import PartIsolationForest
 from app.ml.namur import NamurStatus, NAMUR_DEFINITIONS, map_namur, worst_namur
 from app.ml.registry import PartSpec, load_machine_spec
 from app.explain.chain import generate_explanation
-from app.services import history_service
+from app.services import alert_service, history_service
 
 log = logging.getLogger("forge.ml.baseline")
 
 EMA_ALPHA = 0.25  # default; the live value comes from RISK_EMA_ALPHA via _ema_alpha()
+
+
+# Human names for the per-window statistics in app/features/extractors.py
+_STAT_LABELS = {
+    "mean": "level",
+    "std": "variability",
+    "min": "minimum",
+    "max": "maximum",
+    "rms": "RMS level",
+    "roc": "rate of change",
+    "crest": "crest factor",
+}
 
 
 def _ema_alpha() -> float:
@@ -519,8 +530,12 @@ class MachineBaselineEngine:
                 f"Envelope-spectrum energy deviating {direction} from baseline "
                 f"({top_s}, z={top_z:+.2f}); inspect {rt.spec.label.lower()}."
             )
+        # Name the statistic, not just the sensor: e.g. a temperature *rise* lowers its
+        # crest factor, and "coolant_temp deviating low" read as the opposite of reality.
+        stat = rt.attribution.top_feature.split("__", 1)[1] if "__" in rt.attribution.top_feature else ""
+        what = f"{top_s} {_STAT_LABELS.get(stat, stat)}".strip() if stat and stat != "mean" else top_s
         return (
-            f"{rt.spec.label}: {top_s} deviating {direction} from baseline "
+            f"{rt.spec.label}: {what} deviating {direction} from baseline "
             f"(z={top_z:+.2f}); inspect {rt.spec.label.lower()}."
         )
 
@@ -712,26 +727,17 @@ class MachineBaselineEngine:
     def _persist_alert(self, machine_id: str, part_id: str, ts: float, rt: PartRuntime) -> None:
         attr_dict = rt.attribution.to_dict() if rt.attribution else {}
         top_sensor = rt.attribution.top_sensor if rt.attribution else None
-        direction = rt.attribution.direction if rt.attribution else "high"
-        top_z = rt.attribution.top_z if rt.attribution else 0.0
         explanation = self._template_explanation(rt, "active")
         try:
-            execute(
-                """INSERT INTO alerts
-                   (machine_id, part_id, ts, namur_state, risk_score, top_sensor, attribution, explanation, explain_src)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    machine_id,
-                    part_id,
-                    ts,
-                    rt.namur.code,
-                    rt.risk_ema,
-                    top_sensor,
-                    json.dumps(attr_dict),
-                    explanation,
-                    "template",
-                ),
-                commit=True,
+            alert_service.record_alarm(
+                machine_id,
+                part_id,
+                ts,
+                rt.namur.code,
+                rt.risk_ema,
+                top_sensor,
+                json.dumps(attr_dict),
+                explanation,
             )
         except Exception as exc:
             log.warning("Failed to persist alert for %s/%s: %s", machine_id, part_id, exc)

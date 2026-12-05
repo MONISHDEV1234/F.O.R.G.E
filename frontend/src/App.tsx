@@ -1,7 +1,7 @@
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { apiUrl, fetchAuthConfig, fetchHealth } from './api/client'
+import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth } from './api/client'
 import { FleetPage } from './pages/FleetPage'
 import { LoginPage } from './pages/LoginPage'
 import { useAuthStore } from './store/useAuthStore'
@@ -10,6 +10,20 @@ import { useForgeStore } from './store/useForgeStore'
 // Three.js and recharts are large; load them only when a page that needs them opens.
 const MachineTwinPage = lazy(() => import('./pages/MachineTwinPage').then((m) => ({ default: m.MachineTwinPage })))
 const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })))
+const AlertsPage = lazy(() => import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })))
+const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })))
+
+/** Count of unresolved alert episodes for the nav badge. */
+function AlertsBadge() {
+  const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
+  const { data } = useQuery({ queryKey: ['alert-summary'], queryFn: fetchAlertSummary, refetchInterval: 5_000, enabled: !offlineSimMode })
+  if (!data?.open) return null
+  return (
+    <span data-testid="alerts-badge" aria-label={`${data.open} open alerts`} className="ml-1.5 rounded-full bg-orange-500/90 px-1.5 py-px font-mono text-[10px] font-bold text-slate-950">
+      {data.open > 99 ? '99+' : data.open}
+    </span>
+  )
+}
 
 function PageFallback() {
   return <div className="text-sm text-slate-400">Loading…</div>
@@ -148,6 +162,13 @@ export default function App() {
               <NavLink to={`/machines/${encodeURIComponent(selectedMachineId)}`} className={linkClass}>
                 3D Twin
               </NavLink>
+              <NavLink to="/alerts" className={linkClass}>
+                Alerts
+                {!mustLogin && <AlertsBadge />}
+              </NavLink>
+              <NavLink to="/maintenance" className={linkClass}>
+                Maintenance
+              </NavLink>
               <NavLink to="/history" className={linkClass}>
                 History
               </NavLink>
@@ -171,6 +192,8 @@ export default function App() {
             <Route path="/fleet" element={<FleetPage />} />
             <Route path="/machines/:id" element={<MachineTwinPage />} />
             <Route path="/history" element={<HistoryPage />} />
+            <Route path="/alerts" element={<AlertsPage />} />
+            <Route path="/maintenance" element={<MaintenancePage />} />
             <Route path="*" element={<Navigate to="/fleet" replace />} />
           </Routes>
           </Suspense>

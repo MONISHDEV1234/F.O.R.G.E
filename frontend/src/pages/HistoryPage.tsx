@@ -367,6 +367,7 @@ export function HistoryPage() {
                   <th className="px-3 py-2 font-medium">Time</th>
                   <th className="px-3 py-2 font-medium">Machine / Part</th>
                   <th className="px-3 py-2 font-medium">NAMUR</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
                   <th className="px-3 py-2 text-right font-medium">Risk</th>
                   <th className="px-3 py-2 font-medium">Top deviating feature</th>
                   <th className="px-3 py-2 font-medium">Explanation</th>
@@ -383,6 +384,7 @@ export function HistoryPage() {
                       / {a.part_id}
                     </td>
                     <td className="px-3 py-2"><NamurBadge code={a.namur_state} /></td>
+                    <td className="px-3 py-2 capitalize text-slate-300">{a.status ?? 'open'}{(a.occurrences ?? 1) > 1 ? ` · ${a.occurrences}×` : ''}</td>
                     <td className="px-3 py-2 text-right font-mono">{a.risk_score.toFixed(1)}</td>
                     <td className="px-3 py-2 font-mono text-slate-300">{a.top_sensor ?? '—'}</td>
                     <td className="px-3 py-2 text-slate-300">{a.explanation ?? '—'}</td>
