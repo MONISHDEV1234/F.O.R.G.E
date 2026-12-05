@@ -16,7 +16,7 @@ from starlette.responses import Response
 
 from app.core.config import settings
 from app.core.db import init_db, execute, fetchone
-from app.core.security import auth_guard, hash_password, validate_jwt_secret_strength
+from app.core.security import auth_guard, engineer_guard, hash_password, validate_jwt_secret_strength
 from app.ingest.device_keys import load_env_keys
 from app.api import health, auth, machines, parts, alerts, history, stream, admin
 from app.ingest import router as ingest_router
@@ -126,8 +126,9 @@ def create_app() -> FastAPI:
     app.include_router(parts.router,             prefix="/api/parts",    tags=["parts"],    dependencies=_auth)
     app.include_router(alerts.router,            prefix="/api/alerts",   tags=["alerts"],   dependencies=_auth)
     app.include_router(history.router,           prefix="/api/history",  tags=["history"],  dependencies=_auth)
+    # Stream router guards each route itself (SSE accepts ?access_token=, controls need engineer).
     app.include_router(stream.router,            prefix="/api/stream",   tags=["stream"])
-    app.include_router(admin.router,             prefix="/api/admin",    tags=["admin"],    dependencies=_auth)
+    app.include_router(admin.router,             prefix="/api/admin",    tags=["admin"],    dependencies=[Depends(engineer_guard)])
 
     @app.exception_handler(RequestValidationError)
     async def _validation_handler(req: Request, exc: RequestValidationError) -> Response:
