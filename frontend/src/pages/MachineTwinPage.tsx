@@ -227,6 +227,8 @@ export function MachineTwinPage() {
       const next = [...prev, { t: label, risk: Number(activePart.risk_ema.toFixed(1)) }]
       return next.slice(-40)
     })
+    // Append one sample per new reading, not per re-render of the same snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePart?.part_id, activePart?.last_ts, activePart?.risk_ema])
 
   const runScenario = async (scenarioId: string) => {

@@ -1,13 +1,19 @@
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiUrl, fetchAuthConfig, fetchHealth } from './api/client'
 import { FleetPage } from './pages/FleetPage'
-import { HistoryPage } from './pages/HistoryPage'
 import { LoginPage } from './pages/LoginPage'
-import { MachineTwinPage } from './pages/MachineTwinPage'
 import { useAuthStore } from './store/useAuthStore'
 import { useForgeStore } from './store/useForgeStore'
+
+// Three.js and recharts are large; load them only when a page that needs them opens.
+const MachineTwinPage = lazy(() => import('./pages/MachineTwinPage').then((m) => ({ default: m.MachineTwinPage })))
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })))
+
+function PageFallback() {
+  return <div className="text-sm text-slate-400">Loading…</div>
+}
 
 function UserMenu() {
   const username = useAuthStore((s) => s.username)
@@ -159,6 +165,7 @@ export default function App() {
           ) : mustLogin ? (
             <LoginPage />
           ) : (
+          <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<Navigate to="/fleet" replace />} />
             <Route path="/fleet" element={<FleetPage />} />
@@ -166,6 +173,7 @@ export default function App() {
             <Route path="/history" element={<HistoryPage />} />
             <Route path="*" element={<Navigate to="/fleet" replace />} />
           </Routes>
+          </Suspense>
           )}
         </main>
       </div>

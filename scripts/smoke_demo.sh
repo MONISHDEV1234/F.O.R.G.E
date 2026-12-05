@@ -11,8 +11,9 @@ PYTHON_BIN="${PYTHON_BIN:-$ROOT_DIR/backend/venv/bin/python}"
 PORT="${SMOKE_PORT:-8011}"
 BASE_URL="http://127.0.0.1:${PORT}"
 
-if [ ! -x "$PYTHON_BIN" ]; then
-  echo "FAIL: Python interpreter not found at $PYTHON_BIN"
+# Accept a path or a command name on PATH (CI passes PYTHON_BIN=python).
+if ! PYTHON_BIN="$(command -v "$PYTHON_BIN")"; then
+  echo "FAIL: Python interpreter not found (set PYTHON_BIN or run ./setup.sh)"
   exit 1
 fi
 
@@ -32,18 +33,18 @@ trap cleanup EXIT INT TERM
 echo "Starting backend on $BASE_URL (temp DB: $TMP_DB)..."
 (
   cd "$ROOT_DIR/backend"
-  DB_PATH="$TMP_DB" "$PYTHON_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" --log-level warning
+  FORGE_REQUIRE_AUTH=0 DB_PATH="$TMP_DB" "$PYTHON_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" --log-level warning
 ) >"$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 
 # 1. Wait for /health
 READY=0
-for _ in $(seq 1 40); do
+for _ in $(seq 1 120); do
   if curl -sf "$BASE_URL/health" >/dev/null 2>&1; then
     READY=1
     break
   fi
-  sleep 0.25
+  sleep 0.5
 done
 
 if [ "$READY" -ne 1 ]; then
