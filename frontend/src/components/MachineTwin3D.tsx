@@ -75,6 +75,9 @@ function CameraRig({
       targetLook.current.copy(DEFAULT_CAM_LOOK)
     }
     flyingRef.current = true
+    // Fly only when the selected part (or reset) changes: camera arrays are re-created on
+    // every SSE frame, so depending on them would restart the animation 4x per second.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPart?.part_id, resetTick, flyingRef])
 
   useFrame((_, delta) => {

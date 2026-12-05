@@ -21,6 +21,9 @@ This creates `.env` from `.env.example`, sets up `backend/venv`, installs Python
 - **Frontend 3D Twin UI:** `http://127.0.0.1:5173` (or `http://localhost:5173`)
 - **Backend API:** `http://127.0.0.1:8000` (`/docs`, `/health`, `/api/ingest`, `/api/machines`, `/api/alerts`)
 
+Ports are configurable: `FORGE_BACKEND_PORT=8010 FORGE_FRONTEND_PORT=5180 ./run.sh`. The script stops with a clear
+message if a port is already taken. `FORGE_RELOAD=1` restarts the backend on code changes (this also resets the learned baseline).
+
 ### Sign-in (optional)
 
 Authentication is off by default for local demos. On a shared network set `FORGE_REQUIRE_AUTH=1` and a

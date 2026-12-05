@@ -32,18 +32,18 @@ trap cleanup EXIT INT TERM
 echo "Starting backend on $BASE_URL (temp DB: $TMP_DB)..."
 (
   cd "$ROOT_DIR/backend"
-  DB_PATH="$TMP_DB" "$PYTHON_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" --log-level warning
+  FORGE_REQUIRE_AUTH=0 DB_PATH="$TMP_DB" "$PYTHON_BIN" -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" --log-level warning
 ) >"$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 
 # 1. Wait for /health
 READY=0
-for _ in $(seq 1 40); do
+for _ in $(seq 1 120); do
   if curl -sf "$BASE_URL/health" >/dev/null 2>&1; then
     READY=1
     break
   fi
-  sleep 0.25
+  sleep 0.5
 done
 
 if [ "$READY" -ne 1 ]; then

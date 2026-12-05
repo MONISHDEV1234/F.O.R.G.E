@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # setup.sh — F.O.R.G.E. v4.0 setup script (Linux/macOS)
 # Run once after cloning. Re-running is safe (idempotent).
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-NODE_BIN="/home/dark/.local/share/mise/installs/node/latest/bin"
-export PATH="$NODE_BIN:$PATH"
 
 echo "======================================================="
 echo "  F.O.R.G.E. v4.0 — Environment Setup"
@@ -15,7 +13,9 @@ echo "======================================================="
 echo ""
 echo "[0/4] Checking tools..."
 command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 not found"; exit 1; }
-command -v node >/dev/null 2>&1 || { echo "ERROR: node not found (run: mise install node)"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "ERROR: node not found (install Node.js 18+, e.g. via your package manager, nvm or mise)"; exit 1; }
+node -e 'process.exit(parseInt(process.versions.node) >= 18 ? 0 : 1)' \
+  || { echo "ERROR: Node.js 18+ required, got $(node --version)"; exit 1; }
 command -v npm >/dev/null 2>&1 || { echo "ERROR: npm not found"; exit 1; }
 python3 -c "import sys; v=sys.version_info; assert v>=(3,11), f'Python 3.11+ required, got {v.major}.{v.minor}'" \
   || { echo "ERROR: Python 3.11+ required"; exit 1; }
@@ -46,7 +46,7 @@ echo "  Backend deps installed."
 echo ""
 echo "[3/4] Frontend npm install..."
 cd "$SCRIPT_DIR/frontend"
-npm install
+if [ -f package-lock.json ]; then npm ci; else npm install; fi
 cd "$SCRIPT_DIR"
 echo "  Frontend deps installed."
 
