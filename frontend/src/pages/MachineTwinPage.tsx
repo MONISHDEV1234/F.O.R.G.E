@@ -73,6 +73,14 @@ const DEMO_STEPS: Array<{ preset: 'healthy' | 'inner' | 'outer' | 'ball'; captio
   },
 ]
 
+function ChartEmpty({ text }: { text: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded border border-dashed border-slate-800 bg-[#070b14]/80 px-3 text-center text-[10px] text-slate-500">
+      {text}
+    </div>
+  )
+}
+
 function sortPartsWorstFirst(parts: PartHealth[]): PartHealth[] {
   return [...parts].sort((a, b) => {
     const sevDiff = (NAMUR_SEVERITY[b.namur_code] ?? 0) - (NAMUR_SEVERITY[a.namur_code] ?? 0)
@@ -190,6 +198,13 @@ export function MachineTwinPage() {
   )
 
   const machine = offlineSimMode ? offlineMachine : (streamMachine ?? polledMachine)
+
+  // Reflect the scenario the backend is actually running (e.g. after a page reload or a
+  // change made from another browser), unless the demo sequencer is driving it locally.
+  const backendScenario = offlineSimMode ? undefined : (machine?.active_scenario ?? scenarioInfo?.active_scenario)
+  useEffect(() => {
+    if (backendScenario && !demoRunning) setSelectedScenario(backendScenario)
+  }, [backendScenario, demoRunning])
   const scenarios = offlineSimMode
     ? OFFLINE_SCENARIOS
     : (scenarioInfo?.scenarios ?? OFFLINE_SCENARIOS)
@@ -341,11 +356,14 @@ export function MachineTwinPage() {
   }
 
   const activeScenarioDef = scenarios.find((s) => s.id === selectedScenario)
-  const scenarioSourceLabel = getScenarioBadge(
-    selectedScenario,
-    offlineSimMode,
-    activeScenarioDef?.data_source,
-  )
+  // Badge follows what is live: "healthy" only replays recorded data once a replay is running.
+  const liveReplayPart = machine.parts.find((p) => p.replay_meta?.active)
+  const liveSource = liveReplayPart
+    ? liveReplayPart.data_source_label ?? liveReplayPart.data_source
+    : selectedScenario === 'healthy'
+      ? 'simulated'
+      : activeScenarioDef?.data_source
+  const scenarioSourceLabel = getScenarioBadge(selectedScenario, offlineSimMode, liveSource)
 
   const machineDataSource: DataSourceKind = offlineSimMode
     ? 'simulated'
@@ -464,10 +482,21 @@ export function MachineTwinPage() {
                 {offlineSimMode ? 'offline-sim' : sseConnected ? 'LIVE' : 'polling'}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-              <span>{machine.machine_id} · base {machine.baseline_pct.toFixed(0)}%</span>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
+              <span>{machine.machine_id} · {machine.machine_type}</span>
               <BaselineCoverageBadge coverage={machine.baseline_coverage} />
             </div>
+            {machine.baseline_state !== 'active' && !offlineSimMode && (
+              <div data-testid="baseline-progress" className="flex flex-col gap-1">
+                <div className="flex justify-between text-[10px] text-blue-200">
+                  <span>Learning healthy baseline</span>
+                  <span className="font-mono">{machine.baseline_pct.toFixed(0)}%</span>
+                </div>
+                <div className="h-1 overflow-hidden rounded bg-slate-800">
+                  <div className="h-full bg-blue-400 transition-all" style={{ width: `${machine.baseline_pct}%` }} />
+                </div>
+              </div>
+            )}
             <div className="flex items-start gap-2 border-t border-slate-800/80 pt-1.5">
               <NamurBadge code={machine.namur_code} label={machine.namur_label} />
               <h1
@@ -671,9 +700,9 @@ export function MachineTwinPage() {
             >
               {/* Risk Index + Explanation + What To Do (4 cols) */}
               <div className="uk-panel p-2.5 md:col-span-5 flex flex-col justify-between gap-1.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-bold text-sm text-slate-100 truncate">{activePart.label}</span>
+                    <span className="font-bold text-sm text-slate-100">{activePart.label}</span>
                     <DataSourceBadge source={activePart.data_source_label || activePart.data_source || machineDataSource} />
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -787,7 +816,8 @@ export function MachineTwinPage() {
                     ? `${replayMeta.file} · win ${replayMeta.waveform_window_idx ?? 0} @ ${replayMeta.fs_label ?? '51.2 kHz'}`
                     : 'Select Bearing wear / Unbalance to view waveform'}
               </p>
-              <div className="h-20 w-full">
+              <div className="relative h-20 w-full">
+                {(replayMeta?.waveform.length ?? 0) === 0 && <ChartEmpty text="No replay running — pick a bearing-wear or unbalance scenario" />}
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={replayMeta?.waveform ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -808,7 +838,8 @@ export function MachineTwinPage() {
                   ? `Win ${replayMeta.window_idx ?? 0} · 5 FFT bands (${replayMeta.nyquist_label ?? '25.6 kHz'})`
                   : '5 FFT bands up to Nyquist'}
               </p>
-              <div className="h-20 w-full">
+              <div className="relative h-20 w-full">
+                {(replayMeta?.fft_bands.length ?? 0) === 0 && <ChartEmpty text="FFT bands appear while recorded vibration data replays" />}
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={replayMeta?.fft_bands ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -828,7 +859,8 @@ export function MachineTwinPage() {
               <p className="mb-1 text-[10px] text-slate-400">
                 0–100 severity index (not probability)
               </p>
-              <div className="h-20 w-full">
+              <div className="relative h-20 w-full">
+                {history.length === 0 && <ChartEmpty text="Waiting for the first scored reading" />}
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={history}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
