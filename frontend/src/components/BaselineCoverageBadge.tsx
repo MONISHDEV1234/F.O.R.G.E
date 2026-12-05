@@ -18,9 +18,10 @@ export function BaselineCoverageBadge({
   return (
     <div className="flex flex-col gap-1">
       <span
-        className={`inline-flex w-fit items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium ${COV_STYLE[coverage.status]}`}
+        title={coverage.note}
+        className={`inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-medium ${COV_STYLE[coverage.status]}`}
       >
-        <span>baseline coverage: {coverage.status}</span>
+        <span>baseline: {coverage.status}</span>
         {coverage.train_windows > 0 && (
           <span className="opacity-75">({coverage.train_windows}w)</span>
         )}

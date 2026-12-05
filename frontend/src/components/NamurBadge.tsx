@@ -12,7 +12,7 @@ export function NamurBadge({ code, label }: { code: NamurCode; label?: string })
   const m = NAMUR_META[code] ?? NAMUR_META.C
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-semibold ${m.bg} ${m.border} ${m.text}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 text-xs font-semibold ${m.bg} ${m.border} ${m.text}`}
     >
       <span className="font-mono">{code}</span>
       <span>· {label ?? m.label}</span>

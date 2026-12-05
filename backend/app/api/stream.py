@@ -150,6 +150,8 @@ def _build_stream_payload(machine_id: str) -> dict | None:
     summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"], m.get("machine_type"))
     return {
         "machine_id": machine_id,
+        "machine_type": m.get("machine_type"),
+        "display_name": m.get("display_name") or machine_id,
         "baseline_state": m["baseline_state"],
         "baseline_pct": m["baseline_pct"],
         "active_scenario": _active_scenario,
