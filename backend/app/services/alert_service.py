@@ -19,6 +19,7 @@ import time
 from dataclasses import dataclass
 
 from app.core.db import execute, fetchone
+from app.services import notify_service
 
 log = logging.getLogger("forge.alerts")
 
@@ -47,6 +48,14 @@ def record_alarm(
     explain_src: str = "template",
 ) -> AlarmOutcome:
     """Open a new episode or fold this alarm into the part's current one."""
+    outcome = _record(machine_id, part_id, ts, namur_state, risk, top_sensor, attribution_json, explanation, explain_src)
+    # Repeats within an episode stay quiet; only a new episode or an O -> F escalation notifies.
+    if outcome.kind in ("opened", "escalated"):
+        notify_service.notify_alert(outcome.kind, get(outcome.alert_id))
+    return outcome
+
+
+def _record(machine_id, part_id, ts, namur_state, risk, top_sensor, attribution_json, explanation, explain_src) -> AlarmOutcome:
     with _lock:
         row = fetchone(
             """
