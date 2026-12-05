@@ -122,6 +122,12 @@ _states: dict[str, ValidationState] = {}
 _states_lock = threading.Lock()
 
 
+def forget(machine_id: str) -> None:
+    """Drop duplicate/out-of-order/flat-line state, e.g. after a machine is deleted or re-learned."""
+    with _states_lock:
+        _states.pop(machine_id, None)
+
+
 def get_state(machine_id: str) -> ValidationState:
     state = _states.get(machine_id)
     if state is None:

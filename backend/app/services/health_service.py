@@ -149,3 +149,58 @@ def reset_baselines_after_restart() -> None:
         "Reset baseline state for %d registered machines after backend restart",
         len(rows),
     )
+
+
+def rename_machine(machine_id: str, display_name: str) -> None:
+    with _lock:
+        execute("UPDATE machine_registry SET display_name = ? WHERE machine_id = ?", (display_name, machine_id), commit=True)
+        if machine_id in _cache:
+            _cache[machine_id]["display_name"] = display_name
+
+
+def relearn_machine(machine_id: str) -> None:
+    """Discard the learned baseline so the machine collects a fresh healthy baseline (e.g. after a repair)."""
+    from app.ingest.validation import forget as forget_validation
+    from app.ml.baseline import baseline_engine
+    from app.services import history_service
+
+    row = fetchone("SELECT machine_type FROM machine_registry WHERE machine_id = ?", (machine_id,))
+    if row is None:
+        raise LookupError(machine_id)
+    with _lock:
+        _cache.pop(machine_id, None)
+        execute(
+            "UPDATE machine_registry SET baseline_state = 'collecting', baseline_pct = 0.0 WHERE machine_id = ?",
+            (machine_id,),
+            commit=True,
+        )
+    baseline_engine.reset_machine(machine_id, row["machine_type"] or "cnc_mill")
+    history_service.forget_machine(machine_id)
+    forget_validation(machine_id)
+    log.info("Machine '%s' baseline reset; collecting a fresh healthy baseline", machine_id)
+
+
+def delete_machine(machine_id: str, purge_data: bool = False) -> dict:
+    """Unregister a machine and drop its in-memory state; optionally delete its stored data."""
+    from app.ingest.router import forget_machine as forget_part_map
+    from app.ingest.validation import forget as forget_validation
+    from app.ml.baseline import baseline_engine
+    from app.services import history_service
+
+    if fetchone("SELECT 1 FROM machine_registry WHERE machine_id = ?", (machine_id,)) is None:
+        raise LookupError(machine_id)
+    deleted: dict[str, int] = {}
+    with _lock:
+        _cache.pop(machine_id, None)
+        execute("DELETE FROM machine_registry WHERE machine_id = ?", (machine_id,), commit=True)
+        if purge_data:
+            # maintenance_log rows reference alerts; drop them first.
+            for table in ("maintenance_log", "alerts", "risk_history", "telemetry_1s", "telemetry"):
+                cur = execute(f"DELETE FROM {table} WHERE machine_id = ?", (machine_id,), commit=True)
+                deleted[table] = max(cur.rowcount, 0)
+    baseline_engine.drop_machine(machine_id)
+    history_service.forget_machine(machine_id)
+    forget_validation(machine_id)
+    forget_part_map(machine_id)
+    log.info("Deleted machine '%s' (purge_data=%s)", machine_id, purge_data)
+    return deleted

@@ -280,3 +280,18 @@ export function updateWorkOrder(
 ): Promise<WorkOrder> {
   return apiJson(`/api/maintenance/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
 }
+
+export function renameMachine(machineId: string, displayName: string): Promise<MachineSummary> {
+  return apiJson(`/api/machines/${encodeURIComponent(machineId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ display_name: displayName }),
+  })
+}
+
+export function relearnMachine(machineId: string): Promise<{ status: string }> {
+  return apiJson(`/api/machines/${encodeURIComponent(machineId)}/relearn`, { method: 'POST' })
+}
+
+export function deleteMachine(machineId: string, purgeData: boolean): Promise<{ deleted: string; purged_rows: Record<string, number> }> {
+  return apiJson(`/api/machines/${encodeURIComponent(machineId)}?purge_data=${purgeData}`, { method: 'DELETE' })
+}

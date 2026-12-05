@@ -97,6 +97,8 @@ def main() -> None:
     ap.add_argument("--host",     default="http://localhost:8000")
     ap.add_argument("--key",      default="devkey-sim-001")
     ap.add_argument("--machine",  default="edge_lathe_01")
+    ap.add_argument("--type",     default="cnc_mill", dest="machine_type",
+                    help="machine_type used when this machine auto-registers (a config/machines/<type>.json)")
     ap.add_argument("--hz",       type=float, default=5.0)
     ap.add_argument("--jitter",   type=float, default=0.05, help="Max random ±ts jitter (seconds)")
     ap.add_argument("--fault",    default="nominal", choices=["nominal","bearing_fault","thermal_fault","tool_wear"])
@@ -128,6 +130,7 @@ def main() -> None:
                     "device_id":  "edge_node_sim",
                     "ts":         ts,
                     "channels":   channels,
+                    "machine_type": args.machine_type,
                 }
                 resp = _post(url, args.key, payload)
                 if resp:

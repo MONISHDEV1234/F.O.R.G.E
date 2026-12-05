@@ -179,6 +179,14 @@ class SimulatorConnector(BaseConnector):
     def name(self) -> str:
         return "simulator"
 
+    @property
+    def running(self) -> bool:
+        return any(t.is_alive() for t in self._threads) and not self._stop_event.is_set()
+
+    def feeds(self, machine_id: str) -> bool:
+        """True if the running simulator is generating data for this machine."""
+        return self.running and machine_id in self._simulators
+
     def set_fault(self, machine_id: str, mode: str) -> None:
         if machine_id in self._simulators:
             self._simulators[machine_id].set_fault(mode)
