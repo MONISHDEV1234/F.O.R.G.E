@@ -501,7 +501,11 @@ class MachineBaselineEngine:
     def _infer_data_source(self, machine_id: str, rt: PartRuntime) -> str:
         if rt.replay_override_kind == "published_synthetic":
             return "published synthetic"
-        if rt.hust_override or rt.replay_override_kind == "real_replay" or rt.spec.data_source == "hust_bearing":
+        if rt.hust_override or rt.replay_override_kind == "real_replay":
+            return "replay"
+        # A part fed directly with the 19 precomputed HUST features is a replay testbench.
+        # The cnc_mill spindle only *can* be replayed; while the simulator feeds it, it is simulated.
+        if rt.spec.data_source == "hust_bearing" and len(rt.spec.sensors) == 19:
             return "replay"
         mid = machine_id.lower()
         if "replay" in mid or "hust" in mid:
