@@ -4,7 +4,7 @@ Offline-first industrial machine-health platform: per-part unsupervised anomaly 
 
 ## Prerequisites & Setup (Linux)
 
-- Python `3.11+`, Node.js `18+` / `npm`, SQLite 3.
+- Python `3.11+`, Node.js `20+` / `npm` (`22.15+` to run the frontend unit tests), SQLite 3.
 
 ```bash
 ./setup.sh

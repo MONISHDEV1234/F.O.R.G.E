@@ -11,8 +11,9 @@ PYTHON_BIN="${PYTHON_BIN:-$ROOT_DIR/backend/venv/bin/python}"
 PORT="${SMOKE_PORT:-8011}"
 BASE_URL="http://127.0.0.1:${PORT}"
 
-if [ ! -x "$PYTHON_BIN" ]; then
-  echo "FAIL: Python interpreter not found at $PYTHON_BIN"
+# Accept a path or a command name on PATH (CI passes PYTHON_BIN=python).
+if ! PYTHON_BIN="$(command -v "$PYTHON_BIN")"; then
+  echo "FAIL: Python interpreter not found (set PYTHON_BIN or run ./setup.sh)"
   exit 1
 fi
 

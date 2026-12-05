@@ -13,9 +13,11 @@ echo "======================================================="
 echo ""
 echo "[0/4] Checking tools..."
 command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 not found"; exit 1; }
-command -v node >/dev/null 2>&1 || { echo "ERROR: node not found (install Node.js 18+, e.g. via your package manager, nvm or mise)"; exit 1; }
-node -e 'process.exit(parseInt(process.versions.node) >= 18 ? 0 : 1)' \
-  || { echo "ERROR: Node.js 18+ required, got $(node --version)"; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "ERROR: node not found (install Node.js 20+, e.g. via your package manager, nvm or mise)"; exit 1; }
+node -e 'process.exit(parseInt(process.versions.node) >= 20 ? 0 : 1)' \
+  || { echo "ERROR: Node.js 20+ required, got $(node --version)"; exit 1; }
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 15) ? 0 : 1)' \
+  || echo "  NOTE: Node $(node --version) runs the app, but the frontend unit tests (npm test) need Node 22.15+."
 command -v npm >/dev/null 2>&1 || { echo "ERROR: npm not found"; exit 1; }
 python3 -c "import sys; v=sys.version_info; assert v>=(3,11), f'Python 3.11+ required, got {v.major}.{v.minor}'" \
   || { echo "ERROR: Python 3.11+ required"; exit 1; }
