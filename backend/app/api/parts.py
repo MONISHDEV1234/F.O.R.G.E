@@ -22,7 +22,7 @@ def list_parts(machine_id: str) -> dict:
             detail=f"Machine '{machine_id}' not found",
         )
     m = machines[machine_id]
-    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"])
+    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"], m.get("machine_type"))
     return {
         "machine_id": machine_id,
         "baseline_state": m["baseline_state"],
@@ -45,7 +45,7 @@ def get_part(machine_id: str, part_id: str) -> dict:
             detail=f"Machine '{machine_id}' not found",
         )
     m = machines[machine_id]
-    detail = baseline_engine.get_part_detail(machine_id, part_id, m["baseline_state"])
+    detail = baseline_engine.get_part_detail(machine_id, part_id, m["baseline_state"], m.get("machine_type"))
     if detail is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

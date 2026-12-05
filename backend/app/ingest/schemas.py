@@ -58,6 +58,9 @@ class IngestPacket(BaseModel):
     device_id:  Annotated[str, Field(min_length=1, max_length=64)]
     ts:         Annotated[float, Field(gt=0, description="Unix epoch seconds (sensor clock)")]
     channels:   Annotated[dict[str, float], Field(min_length=1, max_length=64)]
+    # Optional: used only when this packet auto-registers a new machine
+    # (must match a config/machines/<type>.json file). Defaults to cnc_mill.
+    machine_type: Annotated[str | None, Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9_]+$")] = None
 
     @model_validator(mode="after")
     def _validate_channels(self) -> "IngestPacket":

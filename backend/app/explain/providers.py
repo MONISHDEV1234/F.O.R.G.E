@@ -128,21 +128,42 @@ def _normalize_endpoint(endpoint: str, default_path: str) -> str:
     return endpoint.strip()
 
 
+DEFAULT_LLAMA_MODEL = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+
+
+def _timeout_from_env(default: str) -> float:
+    try:
+        return max(0.1, float(os.getenv("FORGE_EXPLAIN_TIMEOUT", default)))
+    except ValueError:
+        return float(default)
+
+
 def configured_provider() -> ExplanationProvider | None:
     provider = os.getenv("FORGE_EXPLAIN_PROVIDER", "llama.cpp").strip().lower()
-    model = os.getenv("FORGE_EXPLAIN_MODEL", "qwen2.5-1.5b-instruct-q4_k_m.gguf").strip()
-    timeout = max(0.1, float(os.getenv("FORGE_EXPLAIN_TIMEOUT", "15.0")))
-    if not model:
-        return None
+    model = os.getenv("FORGE_EXPLAIN_MODEL", "").strip()
+    timeout = _timeout_from_env("15.0")
     if provider in ("llama.cpp", "llama_cpp", "llama-server"):
+        # llama-server serves whatever model it was started with; the name is only a label,
+        # so a blank FORGE_EXPLAIN_MODEL (as shipped in .env.example) must not disable it.
+        model = model or DEFAULT_LLAMA_MODEL
         raw_ep = os.getenv("FORGE_EXPLAIN_ENDPOINT", "http://127.0.0.1:8080")
         endpoint = _normalize_endpoint(raw_ep, "/v1/chat/completions")
         return LlamaServerProvider(endpoint, model, timeout, "json_schema")
     if provider == "ollama":
+        if not model:
+            return None  # Ollama needs an explicit model tag
         raw_ep = os.getenv("FORGE_EXPLAIN_ENDPOINT", "http://127.0.0.1:11434")
         endpoint = _normalize_endpoint(raw_ep, "/api/chat")
         return OllamaProvider(endpoint, model, timeout, "json_schema")
     return None
+
+
+def gemini_response_schema() -> dict:
+    """
+    Gemini's responseSchema is an OpenAPI subset that rejects JSON-Schema-only keys
+    such as additionalProperties (HTTP 400), which silently disabled the Gemini fallback.
+    """
+    return {k: v for k, v in EXPLANATION_JSON_SCHEMA.items() if k != "additionalProperties"}
 
 
 def gemini_provider(evidence: dict) -> str | None:
@@ -153,11 +174,17 @@ def gemini_provider(evidence: dict) -> str | None:
         return None
     try:
         model = urllib.parse.quote(os.getenv("FORGE_EXPLAIN_GEMINI_MODEL", "gemini-2.5-flash"), safe="")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(api_key)}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = {"contents": [{"parts": [{"text": evidence_prompt(evidence)}]}],
-                   "generationConfig": {"responseMimeType": "application/json", "responseSchema": EXPLANATION_JSON_SCHEMA}}
-        req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=max(0.1, float(os.getenv("FORGE_EXPLAIN_TIMEOUT", "2.0")))) as response:
+                   "generationConfig": {"responseMimeType": "application/json", "responseSchema": gemini_response_schema()}}
+        # Key goes in a header, not the query string, so it never lands in proxy or access logs.
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=_timeout_from_env("2.0")) as response:
             data = json.loads(response.read().decode())
         return data["candidates"][0]["content"]["parts"][0]["text"]
     except Exception:

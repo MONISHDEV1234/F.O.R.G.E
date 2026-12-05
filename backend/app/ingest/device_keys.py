@@ -30,7 +30,7 @@ def load_env_keys() -> None:
     pairs = settings.parsed_device_keys()
     for raw_key, label in pairs.items():
         h = _hash_key(raw_key)
-        existing = execute("SELECT key_hash FROM device_keys WHERE key_hash = ?", (h,)).fetchone()
+        existing = execute("SELECT key_hash, active FROM device_keys WHERE key_hash = ?", (h,)).fetchone()
         if not existing:
             execute(
                 "INSERT INTO device_keys (key_hash, label, active) VALUES (?, ?, 1)",
@@ -38,6 +38,10 @@ def load_env_keys() -> None:
                 commit=True,
             )
             log.info("Registered device key '%s'", label)
+        elif not existing["active"]:
+            # A key revoked in the DB stays revoked even if it is still listed in DEVICE_KEYS.
+            log.warning("Device key '%s' is revoked in the database; not enabling it", label)
+            continue
         _valid_hashes.add(h)
     log.info("Device key cache loaded: %d key(s)", len(_valid_hashes))
 
