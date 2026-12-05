@@ -53,3 +53,16 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  docker:
+    name: Docker image builds and serves
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait --wait-timeout 120
+      - run: |
+          curl -sf http://127.0.0.1:8000/health
+          curl -sf http://127.0.0.1:8000/fleet | grep -q '<div id="root">'
+      - if: failure()
+        run: docker compose logs
