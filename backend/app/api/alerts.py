@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.core.csv_export import csv_response, iso
 from app.core.db import fetchall, fetchone
 from app.core.security import actor_name, auth_guard
 from app.services import alert_service
@@ -72,6 +73,30 @@ def list_alerts(
         tuple(params + [limit, offset]),
     )
     return {"alerts": [dict(r) for r in rows], "total": int(total), "limit": limit, "offset": offset}
+
+
+EXPORT_LIMIT = 50_000
+
+
+@router.get("/export.csv", summary="Download alerts as CSV (same filters as the list)")
+def export_alerts(
+    machine_id: str | None = None,
+    part_id: str | None = None,
+    state: str | None = None,
+    since: float | None = None,
+    until: float | None = None,
+    status: str | None = None,
+):
+    where, params = _filters(machine_id, part_id, state, since, until, status)
+    rows = fetchall(f"SELECT * FROM alerts{where} ORDER BY ts DESC, id DESC LIMIT ?", tuple(params + [EXPORT_LIMIT]))
+    header = ["id", "machine_id", "part_id", "started_utc", "last_seen_utc", "namur_state", "status", "alarms",
+              "peak_risk", "top_sensor", "explanation", "acknowledged_by", "resolved_by", "resolution_note"]
+    return csv_response("forge-alerts.csv", header, (
+        [r["id"], r["machine_id"], r["part_id"], iso(r["ts"]), iso(r["last_ts"] or r["ts"]), r["namur_state"],
+         r["status"], r["occurrences"], r["peak_risk"] or r["risk_score"], r["top_sensor"], r["explanation"],
+         r["acked_by"], r["resolved_by"], r["resolution_note"]]
+        for r in rows
+    ))
 
 
 @router.get("/summary", summary="Counts of unresolved alert episodes (for badges)")

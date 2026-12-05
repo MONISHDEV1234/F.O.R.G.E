@@ -16,6 +16,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Query, status
 
+from app.core.csv_export import csv_response, iso
 from app.core.db import fetchall, fetchone
 
 router = APIRouter()
@@ -82,6 +83,29 @@ def risk_history(
             }
         )
     return {"machine_id": machine_id, "from": start, "to": end, "bucket_s": bucket, "series": series}
+
+
+@router.get("/{machine_id}/risk.csv", summary="Download stored risk samples as CSV")
+def risk_history_csv(
+    machine_id: str,
+    minutes: float = Query(default=60, gt=0, le=MAX_RANGE_MINUTES),
+    part_id: str | None = Query(default=None),
+):
+    _require_machine(machine_id)
+    start, end = _window(minutes, None)
+    params: list = [machine_id, start, end]
+    part_filter = ""
+    if part_id:
+        part_filter = " AND part_id = ?"
+        params.append(part_id)
+    rows = fetchall(
+        f"SELECT ts, part_id, risk, namur FROM risk_history WHERE machine_id = ? AND ts >= ? AND ts <= ?{part_filter} "
+        "ORDER BY ts, part_id LIMIT 200000",
+        tuple(params),
+    )
+    safe_id = "".join(c for c in machine_id if c.isalnum() or c in "-_")
+    return csv_response(f"forge-risk-{safe_id}.csv", ["time_utc", "part_id", "risk_index", "namur_state"],
+                        ([iso(r["ts"]), r["part_id"], r["risk"], r["namur"]] for r in rows))
 
 
 @router.get("/{machine_id}/channels", summary="Channels reported by a machine")

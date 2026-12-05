@@ -25,6 +25,7 @@ from app.services.health_service import get_machine_state, record_ingest
 from app.core.db import execute, get_conn
 from app.ml.registry import available_machine_types
 from app.core.security import auth_guard
+from app.services import metrics
 
 log = logging.getLogger("forge.ingest")
 router = APIRouter()
@@ -89,11 +90,13 @@ def ingest(
     )
 
     if is_dup:
+        metrics.count_ingest("duplicate")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Duplicate timestamp {packet.ts} for machine {packet.machine_id}",
         )
     if is_hard_ooo:
+        metrics.count_ingest("out_of_order")
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Timestamp {packet.ts} is too far out of order for machine {packet.machine_id}",
@@ -127,6 +130,7 @@ def ingest(
     updated_state = record_ingest(packet.machine_id, ts=packet.ts, channels=packet.channels)
 
     elapsed_ms = (time.monotonic() - t0) * 1000
+    metrics.count_ingest("accepted", elapsed_ms / 1000)
     if elapsed_ms > 20:
         _warn_slow_ingest(packet.machine_id, elapsed_ms)
 
