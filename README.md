@@ -25,7 +25,7 @@ This creates `.env` from `.env.example`, sets up `backend/venv`, installs Python
 
 1. **Ingestion (`POST /api/ingest`):** Authenticates `X-Device-Key`, validates finite timestamps and `1..64` finite channels against `CHANNEL_RANGES`, checks duplicate/out-of-order/flat-line packets, and persists raw telemetry to SQLite WAL (`telemetry`) with incremental 1-second downsampling (`telemetry_1s`).
 2. **Feature Extraction:** Per-`(machine_id, part_id)` `5.0 s` rolling windows compute `7` deterministic statistics per sensor (`mean, std, min, max, rms, roc, crest`; `126` features across `6` `cnc_mill` parts).
-3. **Anomaly Detection:** `MachineBaselineEngine` trains per-part `PartIsolationForest` (`n_estimators=150, contamination=0.02`) on healthy warmup windows (`BASELINE_WARMUP_SAMPLES=200`), smooths risk with `EMA_ALPHA=0.25`, and maps to NAMUR NE 107 (`N < 35 <= M < 55 <= O < 80 <= F`, `C` while collecting).
+3. **Anomaly Detection:** `MachineBaselineEngine` trains per-part `PartIsolationForest` (`n_estimators=150, contamination=0.02`) on healthy warmup windows (`BASELINE_WARMUP_SAMPLES=600`, 60 s at 10 Hz), smooths risk with `EMA_ALPHA=0.25`, and maps to NAMUR NE 107 (`N < 35 <= M < 55 <= O < 80 <= F`, `C` while collecting).
 4. **Non-Blocking Explanations (`local_llm -> gemini -> template`):** Returns deterministic template explanations immediately while optionally polishing explanations asynchronously via `llama.cpp` (`FORGE_EXPLAIN_LLM=1`), gated by `app/explain/validator.py` so ungrounded or invalid LLM outputs never reach the UI.
 
 ## Local Qwen2.5 (`llama.cpp`) Setup (Optional)

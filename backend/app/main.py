@@ -3,6 +3,7 @@ app/main.py — FastAPI application factory for F.O.R.G.E. v4.0
 Updated Phase 1: adds ingest router, device keys, simulator, retention service.
 """
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 import json as _stdlib_json
@@ -29,7 +30,6 @@ log = logging.getLogger("forge")
 
 
 def _seed_users() -> None:
-    import os
     if os.getenv("FORGE_DEV_DEMO_MODE", "0").strip() != "1":
         log.info("Demo user seeding skipped (FORGE_DEV_DEMO_MODE != 1).")
         return
@@ -73,10 +73,14 @@ async def lifespan(app: FastAPI):
     from app.services import retention_service
     retention_service.start()
 
-    # 5. Simulator connector
+    # 5. Simulator connector (disable with FORGE_SIMULATOR=0 when real edge nodes feed /api/ingest)
     from app.connectors.simulator import get_simulator
     sim = get_simulator()
-    sim.start()
+    sim_enabled = os.getenv("FORGE_SIMULATOR", "1").strip() != "0"
+    if sim_enabled:
+        sim.start()
+    else:
+        log.info("Built-in simulator disabled (FORGE_SIMULATOR=0).")
 
     log.info(
         "Startup complete. Backend on %s:%s (db=%s, warmup=%d, retention=%dh, device_keys=%d)",
@@ -90,7 +94,8 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
-    sim.stop()
+    if sim_enabled:
+        sim.stop()
     retention_service.stop()
     log.info("Shutting down.")
 
@@ -103,7 +108,6 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    import os
     raw_origins = os.getenv("FORGE_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     cors_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
     app.add_middleware(

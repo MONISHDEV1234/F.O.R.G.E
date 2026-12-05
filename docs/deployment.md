@@ -28,7 +28,8 @@ Copy `.env.example` to `.env` and replace all placeholder values before use:
 | `DB_PATH` | SQLite WAL database path | `./data/forge.db` |
 | `DEVICE_KEYS` | Comma-separated `key:label` pairs for `/api/ingest` | `devkey-sim-001:simulator,devkey-edge-001:edge_node_1` |
 | `HOST` / `PORT` | Backend bind address | `127.0.0.1` / `8000` |
-| `BASELINE_WARMUP_SAMPLES` | Healthy windows required per machine before scoring | `200` |
+| `BASELINE_WARMUP_SAMPLES` | Healthy packets collected per machine before scoring (600 = 60 s at 10 Hz) | `600` |
+| `FORGE_SIMULATOR` | Run the built-in CNC simulator (`0` when only real edge nodes send data) | `1` |
 | `RISK_EMA_ALPHA` | EMA smoothing factor `(0, 1)` | `0.3` |
 | `RETENTION_RAW_HOURS` | Hours to retain raw 10 Hz rows before pruning | `24` |
 | `FORGE_EXPLAIN_LLM` | Enable optional LLM explanation polishing (`0` or `1`) | `0` |
