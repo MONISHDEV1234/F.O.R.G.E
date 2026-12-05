@@ -295,3 +295,15 @@ export function relearnMachine(machineId: string): Promise<{ status: string }> {
 export function deleteMachine(machineId: string, purgeData: boolean): Promise<{ deleted: string; purged_rows: Record<string, number> }> {
   return apiJson(`/api/machines/${encodeURIComponent(machineId)}?purge_data=${purgeData}`, { method: 'DELETE' })
 }
+
+/** Download a CSV through apiFetch (a plain link could not send the auth token). */
+export async function downloadCsv(path: string, filename: string): Promise<void> {
+  const res = await apiFetch(path)
+  if (!res.ok) throw new ApiError(res.status, `Download failed (${res.status}): ${await errorDetail(res)}`)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}

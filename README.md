@@ -48,6 +48,12 @@ Roles are `operator` (view), `engineer` (also run scenarios) and `admin` (also m
   `config/machines/<type>.json`. Flow: pending → approved (engineer) → done; completing it resolves the alert.
   API: `GET/POST /api/maintenance`, `PATCH /api/maintenance/{id}`.
 
+## Export & monitoring
+
+*History* has **Export CSV** buttons (`/api/alerts/export.csv`, `/api/history/{machine}/risk.csv`).
+`GET /metrics` serves Prometheus metrics: ingest counts and latency, machine and per-part risk, unresolved alerts.
+With `FORGE_REQUIRE_AUTH=1` it needs a Bearer token.
+
 ## Local Qwen2.5 (`llama.cpp`) Setup (Optional)
 
 Judges can run FORGE **with zero local LLM setup** (`FORGE_EXPLAIN_LLM=0` default, using deterministic template explanations), or enable local Qwen2.5 explanations:

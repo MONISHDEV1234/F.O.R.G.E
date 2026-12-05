@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.db import init_db, execute, fetchone
 from app.core.security import auth_guard, engineer_guard, hash_password, validate_jwt_secret_strength
 from app.ingest.device_keys import load_env_keys
-from app.api import health, auth, machines, parts, alerts, history, maintenance, stream, admin
+from app.api import health, auth, machines, metrics, parts, alerts, history, maintenance, stream, admin
 from app.ingest import router as ingest_router
 
 logging.basicConfig(
@@ -122,6 +122,7 @@ def create_app() -> FastAPI:
 
     _auth = [Depends(auth_guard)]
     app.include_router(health.router,            prefix="")
+    app.include_router(metrics.router,           prefix="", dependencies=[Depends(auth_guard)])
     app.include_router(ingest_router.router,     prefix="")
     app.include_router(auth.router,              prefix="/api/auth",     tags=["auth"])
     app.include_router(machines.router,          prefix="/api/machines", tags=["machines"], dependencies=_auth)

@@ -14,7 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { fetchAlertPage, fetchChannels, fetchMachines, fetchRiskHistory, fetchTelemetryHistory } from '../api/client'
+import { downloadCsv, fetchAlertPage, fetchChannels, fetchMachines, fetchRiskHistory, fetchTelemetryHistory } from '../api/client'
 import { NamurBadge } from '../components/NamurBadge'
 import { CHART_INK, partColor, partLabel, PART_ORDER } from '../config/chartColors'
 import { useForgeStore } from '../store/useForgeStore'
@@ -98,6 +98,12 @@ export function HistoryPage() {
   const [partId, setPartId] = useState('')
   const [channel, setChannel] = useState('')
   const [states, setStates] = useState<string[]>([])
+  const [exportError, setExportError] = useState<string | null>(null)
+
+  const exportCsv = (path: string, filename: string) => {
+    setExportError(null)
+    downloadCsv(path, filename).catch((err) => setExportError(err instanceof Error ? err.message : 'Download failed'))
+  }
 
   const { data: machines = [] } = useQuery({ queryKey: ['machines'], queryFn: fetchMachines, refetchInterval: 10_000 })
   const machine = machines.find((m) => m.machine_id === machineId)
@@ -218,8 +224,23 @@ export function HistoryPage() {
         </div>
       </div>
 
+      {exportError && <p role="alert" className="text-xs text-red-400">{exportError}</p>}
+
       <Panel
         title="Risk index by part"
+        action={
+          <button
+            type="button"
+            disabled={!machine}
+            onClick={() => {
+              const part = partId ? `&part_id=${encodeURIComponent(partId)}` : ''
+              exportCsv(`/api/history/${encodeURIComponent(machineId)}/risk.csv?minutes=${minutes}${part}`, `forge-risk-${machineId}.csv`)
+            }}
+            className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-sky-400"
+          >
+            Export CSV
+          </button>
+        }
         subtitle={risk.data ? `Bucketed to ${risk.data.bucket_s} s · dashed lines mark NAMUR M / O / F thresholds` : undefined}
       >
         {risk.isError ? (
@@ -339,6 +360,18 @@ export function HistoryPage() {
         subtitle={`${alertTotal} NAMUR O/F episode${alertTotal === 1 ? '' : 's'} in range · top deviating feature is a Z-score, not a fault-type diagnosis`}
         action={
           <div role="group" aria-label="Alert state filter" className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const q = new URLSearchParams({ machine_id: machineId, since: String(since) })
+                if (partId) q.set('part_id', partId)
+                if (states.length) q.set('state', states.join(','))
+                exportCsv(`/api/alerts/export.csv?${q}`, 'forge-alerts.csv')
+              }}
+              className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-sky-400"
+            >
+              Export CSV
+            </button>
             {(['O', 'F'] as const).map((code) => (
               <button
                 key={code}
