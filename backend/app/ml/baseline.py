@@ -24,6 +24,7 @@ from app.core.config import settings
 from app.features.extractors import extract_part_features, feature_names_for_sensors
 from app.features.windows import TimeRollingBuffer
 from app.ml.attribution import AttributionResult, compute_attribution
+from app.ml import model_store
 from app.ml.isolation_forest import PartIsolationForest
 from app.ml.namur import NamurStatus, NAMUR_DEFINITIONS, map_namur, worst_namur
 from app.ml.registry import PartSpec, load_machine_spec
@@ -77,6 +78,9 @@ class PartRuntime:
     fault_type_hint: dict | None = None
     explanation_cache_key: str = ""
     explanation_cache: dict | None = None
+    # Set after a saved baseline is loaded: do not score until the rolling window has refilled.
+    refilling: bool = False
+    refill_start_ts: float | None = None
 
 
 class MachineBaselineEngine:
@@ -162,6 +166,14 @@ class MachineBaselineEngine:
                     rt.last_dt = dt
                     if not rt.buffer.ready:
                         continue
+                    if rt.refilling:
+                        # A window holding only a few samples has very different std/crest/slope
+                        # from the full windows the model learned, and would score as anomalous.
+                        if rt.refill_start_ts is None:
+                            rt.refill_start_ts = ts
+                        if ts - rt.refill_start_ts < rt.buffer.window_seconds:
+                            continue
+                        rt.refilling = False
                     feat_vec, feat_names = extract_part_features(rt.buffer.samples, rt.spec.sensors)
 
                 rt.feature_names = feat_names
@@ -173,6 +185,7 @@ class MachineBaselineEngine:
                     if baseline_state != "collecting" and len(rt.train_windows) >= min_windows:
                         X_h = np.stack(rt.train_windows, axis=0)
                         rt.detector.fit(X_h, feature_names=rt.feature_names)
+                        self._save_part(machine_id, machine_type, part_id, rt)
                         rt.risk_raw = 10.0
                         rt.risk_ema = 10.0
                         rt.namur = map_namur(10.0, baseline_state="active")
@@ -215,6 +228,7 @@ class MachineBaselineEngine:
                 if len(rt.train_windows) >= min_windows:
                     X_healthy = np.stack(rt.train_windows, axis=0)
                     rt.detector.fit(X_healthy, feature_names=rt.feature_names)
+                    self._save_part(machine_id, machine_type, part_id, rt)
                     rt.risk_raw = 10.0
                     rt.risk_ema = 10.0
                     rt.namur = map_namur(rt.risk_ema, baseline_state="active")
@@ -240,6 +254,34 @@ class MachineBaselineEngine:
             with self._registry_lock:
                 self._machines.pop(machine_id, None)
             self._ensure_machine(machine_id, machine_type)
+
+    @staticmethod
+    def _save_part(machine_id: str, machine_type: str, part_id: str, rt: PartRuntime) -> None:
+        # Only baselines learned from ingest are durable; replay-fitted demo parts are temporary.
+        if rt.hust_override or rt.replay_override_kind is not None:
+            return
+        model_store.save_part(machine_id, machine_type, part_id, rt.detector, rt.feature_names, rt.train_windows)
+
+    def restore_machine(self, machine_id: str, machine_type: str = "cnc_mill") -> int:
+        """Load saved part baselines after a restart. Returns how many parts were restored."""
+        restored = 0
+        with self._lock_for(machine_id):
+            with self._registry_lock:
+                self._machines.pop(machine_id, None)
+            parts = self._ensure_machine(machine_id, machine_type)
+            for part_id, rt in parts.items():
+                payload = model_store.load_part(machine_id, machine_type, part_id, rt.feature_names)
+                if payload is None:
+                    continue
+                rt.detector = payload["detector"]
+                rt.train_windows = [row for row in payload["train_windows"]]
+                rt.refilling = True
+                rt.refill_start_ts = None
+                rt.risk_raw = 10.0
+                rt.risk_ema = 10.0
+                rt.namur = map_namur(10.0, baseline_state="active")
+                restored += 1
+        return restored
 
     def drop_machine(self, machine_id: str) -> None:
         """Forget every in-memory model and buffer for a deleted machine."""

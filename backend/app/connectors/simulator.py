@@ -151,10 +151,17 @@ class MachineSimulator:
 
 # ── Connector ──────────────────────────────────────────────────────────────────
 
+def _varied_profile(seed: int, spread: float) -> dict:
+    """A machine's own operating point. Seeded so it is the same after every restart;
+    otherwise a saved baseline would no longer match the machine it was learned on."""
+    rng = random.Random(seed)
+    return {k: {**v, "base": v["base"] * rng.uniform(1 - spread, 1 + spread)} for k, v in DEFAULT_PROFILE.items()}
+
+
 MACHINES: dict[str, dict] = {
     "cnc_mill_01": DEFAULT_PROFILE,
-    "cnc_mill_02": {k: {**v, "base": v["base"] * random.uniform(0.92, 1.08)} for k, v in DEFAULT_PROFILE.items()},
-    "cnc_mill_03": {k: {**v, "base": v["base"] * random.uniform(0.90, 1.10)} for k, v in DEFAULT_PROFILE.items()},
+    "cnc_mill_02": _varied_profile(seed=2, spread=0.08),
+    "cnc_mill_03": _varied_profile(seed=3, spread=0.10),
 }
 
 
