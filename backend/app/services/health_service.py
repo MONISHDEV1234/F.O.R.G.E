@@ -13,6 +13,7 @@ import logging
 import threading
 from app.core.config import settings
 from app.core.db import execute, fetchone
+from app.ml import model_store
 
 log = logging.getLogger("forge.health_service")
 _lock = threading.Lock()
@@ -122,32 +123,29 @@ def set_machine_active(machine_id: str) -> None:
 
 def reset_baselines_after_restart() -> None:
     """
-    In-memory ML detectors do not survive a backend restart.
-    Reset registered machines so they collect a fresh healthy baseline.
+    In-memory detectors do not survive a restart. Restore saved baselines
+    (app/ml/model_store.py) where they exist and are still compatible; every
+    other machine starts collecting a fresh healthy baseline.
     """
     from app.core.db import fetchall
     from app.ml.baseline import baseline_engine
 
-    rows = fetchall("SELECT machine_id, machine_type FROM machine_registry")
-
-    # Clear health cache and persisted baseline progress.
+    rows = fetchall("SELECT machine_id, machine_type, baseline_state FROM machine_registry")
+    restored_ids: list[str] = []
     with _lock:
         _cache.clear()
-        execute(
-            "UPDATE machine_registry SET baseline_state='collecting', baseline_pct=0.0",
-            commit=True,
-        )
-
-    # Reset each in-memory model outside the health-service lock.
     for row in rows:
-        baseline_engine.reset_machine(
-            row["machine_id"],
-            row["machine_type"] or "cnc_mill",
-        )
-
+        mid, mtype = row["machine_id"], row["machine_type"] or "cnc_mill"
+        n = baseline_engine.restore_machine(mid, mtype) if row["baseline_state"] == "active" else 0
+        if n > 0:
+            restored_ids.append(mid)
+            execute("UPDATE machine_registry SET baseline_state='active', baseline_pct=100.0 WHERE machine_id=?", (mid,), commit=True)
+        else:
+            baseline_engine.reset_machine(mid, mtype)
+            execute("UPDATE machine_registry SET baseline_state='collecting', baseline_pct=0.0 WHERE machine_id=?", (mid,), commit=True)
     log.info(
-        "Reset baseline state for %d registered machines after backend restart",
-        len(rows),
+        "Startup: restored saved baselines for %d of %d machines%s",
+        len(restored_ids), len(rows), f" ({', '.join(restored_ids[:10])})" if restored_ids else "",
     )
 
 
@@ -175,6 +173,7 @@ def relearn_machine(machine_id: str) -> None:
             commit=True,
         )
     baseline_engine.reset_machine(machine_id, row["machine_type"] or "cnc_mill")
+    model_store.delete_machine(machine_id)
     history_service.forget_machine(machine_id)
     forget_validation(machine_id)
     log.info("Machine '%s' baseline reset; collecting a fresh healthy baseline", machine_id)
@@ -199,6 +198,7 @@ def delete_machine(machine_id: str, purge_data: bool = False) -> dict:
                 cur = execute(f"DELETE FROM {table} WHERE machine_id = ?", (machine_id,), commit=True)
                 deleted[table] = max(cur.rowcount, 0)
     baseline_engine.drop_machine(machine_id)
+    model_store.delete_machine(machine_id)
     history_service.forget_machine(machine_id)
     forget_validation(machine_id)
     forget_part_map(machine_id)

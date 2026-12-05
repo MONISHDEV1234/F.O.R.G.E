@@ -13,3 +13,4 @@ import tempfile
 _TEST_DB_DIR = tempfile.mkdtemp(prefix="forge-tests-")
 os.environ["DB_PATH"] = os.path.join(_TEST_DB_DIR, "forge-test.db")
 os.environ.setdefault("FORGE_SIMULATOR", "0")
+os.environ["FORGE_MODEL_DIR"] = os.path.join(_TEST_DB_DIR, "models")

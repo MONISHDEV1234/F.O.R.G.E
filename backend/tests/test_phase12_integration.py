@@ -129,7 +129,7 @@ class TestPhase12Integration:
             assert 53 <= summary.accepted_packets <= 56
             assert client.get(f"/api/machines/{mid}").json()["baseline_state"] == "active"
 
-    def test_scenario_g_h_machine_and_backend_restart_isolation(self):
+    def test_scenario_g_h_machine_and_backend_restart_isolation(self, monkeypatch):
         m_a, m_b = _uid("p12_ga"), _uid("p12_gb")
         for m in (m_a, m_b):
             baseline_engine.reset_machine(m)
@@ -142,9 +142,13 @@ class TestPhase12Integration:
             baseline_engine.reset_machine(m_a)
             assert client.get(f"/api/machines/{m_a}").json()["namur_code"] == "C"
             assert client.get(f"/api/machines/{m_b}").json()["baseline_state"] == "active"
-        # Scenario H: simulated backend restart resets stale active baselines
+        # Scenario H: a backend restart restores the saved baseline (app/ml/model_store.py)...
         with TestClient(app) as client2:
-            assert client2.get(f"/api/machines/{m_b}").json()["baseline_state"] == "collecting"
+            assert client2.get(f"/api/machines/{m_b}").json()["baseline_state"] == "active"
+        # ...and with persistence disabled, stale in-memory baselines are reset instead.
+        monkeypatch.setenv("FORGE_PERSIST_MODELS", "0")
+        with TestClient(app) as client3:
+            assert client3.get(f"/api/machines/{m_b}").json()["baseline_state"] == "collecting"
 
     def test_scenario_i_db_persistence_and_retention_downsampling(self):
         mid = _uid("p12_i")

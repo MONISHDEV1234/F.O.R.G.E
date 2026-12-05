@@ -32,6 +32,8 @@ Copy `.env.example` to `.env` and replace all placeholder values before use:
 | `FORGE_SIMULATOR` | Run the built-in CNC simulator (`0` when only real edge nodes send data) | `1` |
 | `RISK_EMA_ALPHA` | EMA smoothing factor `(0, 1)` for the risk index | `0.25` |
 | `FORGE_LOG_LEVEL` | Backend log level (`DEBUG`, `INFO`, `WARNING`) | `INFO` |
+| `FORGE_PERSIST_MODELS` | Save learned baselines and restore them after a restart (`0` re-learns every start) | `1` |
+| `FORGE_MODEL_DIR` | Where baselines are saved (relative to `backend/`). Files are pickles: keep it writable only by the server | `./data/models` |
 | `RETENTION_RAW_HOURS` | Hours to retain raw 10 Hz rows before pruning | `24` |
 | `RETENTION_1S_DAYS` | Days to keep 1-second telemetry summaries (`telemetry_1s`) | `7` |
 | `RISK_HISTORY_DAYS` | Days to keep per-part risk history for trend charts | `7` |
