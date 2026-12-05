@@ -71,6 +71,11 @@ def load_machine_spec(machine_type: str = "cnc_mill") -> MachineSpec:
     )
 
 
+def available_machine_types() -> list[str]:
+    """Machine types that have a config/machines/<type>.json definition."""
+    return sorted(p.stem for p in CONFIG_DIR.glob("*.json"))
+
+
 def get_part_spec(machine_type: str, part_id: str) -> PartSpec | None:
     """Return PartSpec for a part_id, or None if not found."""
     spec = load_machine_spec(machine_type)

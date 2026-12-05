@@ -32,7 +32,11 @@ from app.explain.chain import generate_explanation
 
 log = logging.getLogger("forge.ml.baseline")
 
-EMA_ALPHA = 0.25
+EMA_ALPHA = 0.25  # default; the live value comes from RISK_EMA_ALPHA via _ema_alpha()
+
+
+def _ema_alpha() -> float:
+    return float(settings.risk_ema_alpha)
 ALERT_COOLDOWN_S = 60.0
 MIN_TRAIN_WINDOWS = 150
 
@@ -70,6 +74,8 @@ class MachineBaselineEngine:
         self._registry_lock = threading.Lock()
         self._machine_locks: dict[str, threading.RLock] = {}
         self._machines: dict[str, dict[str, PartRuntime]] = {}
+        # machine_id -> (cache key, coverage dict); coverage only changes when a part is (re)fitted
+        self._coverage_cache: dict[str, tuple[tuple, dict]] = {}
 
     def _lock_for(self, machine_id: str) -> threading.RLock:
         with self._registry_lock:
@@ -102,10 +108,14 @@ class MachineBaselineEngine:
         channels: dict[str, float],
         baseline_state: str,
         machine_type: str = "cnc_mill",
-    ) -> dict:
+    ) -> None:
         """
-        Update per-part buffers/vectors, collect or score,
-        and return updated machine-level summary.
+        Update per-part buffers/vectors, then collect or score.
+
+        Deliberately does not build a machine summary: this runs once per ingested
+        packet, and building the summary (explanations, coverage percentiles) used
+        to take ~40% of ingest time only to be discarded. Readers call
+        get_machine_summary() instead.
 
         For parts with data_source == 'hust_bearing' and 19 precomputed HUST
         features, uses the exact 19-feature vector directly (matching the
@@ -160,10 +170,8 @@ class MachineBaselineEngine:
                     if rt.risk_ema == 0.0:
                         rt.risk_ema = score.risk_raw
                     else:
-                        rt.risk_ema = round(
-                            EMA_ALPHA * score.risk_raw + (1.0 - EMA_ALPHA) * rt.risk_ema,
-                            2,
-                        )
+                        alpha = _ema_alpha()
+                        rt.risk_ema = round(alpha * score.risk_raw + (1.0 - alpha) * rt.risk_ema, 2)
                     rt.namur = map_namur(rt.risk_ema, baseline_state="active")
                     rt.attribution = compute_attribution(
                         feat_vec,
@@ -174,8 +182,6 @@ class MachineBaselineEngine:
                     if rt.namur.code in ("O", "F") and (ts - rt.last_alert_ts) >= ALERT_COOLDOWN_S:
                         rt.last_alert_ts = ts
                         self._persist_alert(machine_id, part_id, ts, rt)
-
-            return self._build_machine_summary_locked(machine_id, baseline_state)
 
     def fit_machine_baselines(self, machine_id: str, machine_type: str = "cnc_mill") -> bool:
         """
@@ -260,7 +266,8 @@ class MachineBaselineEngine:
             rt.latest_sensors = {name: float(row[j]) for j, name in enumerate(feature_names)}
             score = rt.detector.score(row)
             rt.risk_raw = score.risk_raw
-            rt.risk_ema = round(EMA_ALPHA * score.risk_raw + (1.0 - EMA_ALPHA) * rt.risk_ema, 2)
+            alpha = _ema_alpha()
+            rt.risk_ema = round(alpha * score.risk_raw + (1.0 - alpha) * rt.risk_ema, 2)
             rt.namur = map_namur(rt.risk_ema, baseline_state="active")
             rt.attribution = compute_attribution(
                 row,
@@ -332,7 +339,8 @@ class MachineBaselineEngine:
             rt.latest_sensors = {name: float(row[j]) for j, name in enumerate(feature_names)}
             score = rt.detector.score(row)
             rt.risk_raw = score.risk_raw
-            rt.risk_ema = round(EMA_ALPHA * score.risk_raw + (1.0 - EMA_ALPHA) * rt.risk_ema, 2)
+            alpha = _ema_alpha()
+            rt.risk_ema = round(alpha * score.risk_raw + (1.0 - alpha) * rt.risk_ema, 2)
             rt.namur = map_namur(rt.risk_ema, baseline_state="active")
             rt.attribution = compute_attribution(
                 row,
@@ -383,14 +391,16 @@ class MachineBaselineEngine:
         """Release HUST override on 'spindle' so it returns to simulated telemetry."""
         self.clear_part_replay(machine_id, "spindle")
 
-    def get_machine_summary(self, machine_id: str, baseline_state: str) -> dict:
+    def get_machine_summary(self, machine_id: str, baseline_state: str, machine_type: str | None = None) -> dict:
         with self._lock_for(machine_id):
-            self._ensure_machine(machine_id)
+            self._ensure_machine(machine_id, machine_type or "cnc_mill")
             return self._build_machine_summary_locked(machine_id, baseline_state)
 
-    def get_part_detail(self, machine_id: str, part_id: str, baseline_state: str) -> dict | None:
+    def get_part_detail(
+        self, machine_id: str, part_id: str, baseline_state: str, machine_type: str | None = None
+    ) -> dict | None:
         with self._lock_for(machine_id):
-            parts = self._ensure_machine(machine_id)
+            parts = self._ensure_machine(machine_id, machine_type or "cnc_mill")
             rt = parts.get(part_id)
             if rt is None:
                 return None
@@ -443,12 +453,24 @@ class MachineBaselineEngine:
             "note": "Baseline spans multiple operating windows/loads",
         }
 
+    def _cached_baseline_coverage(self, machine_id: str, parts: dict[str, PartRuntime], baseline_state: str) -> dict:
+        key = (
+            baseline_state,
+            tuple((pid, id(rt.detector), rt.detector.fitted, len(rt.train_windows)) for pid, rt in parts.items()),
+        )
+        cached = self._coverage_cache.get(machine_id)
+        if cached is not None and cached[0] == key:
+            return dict(cached[1])
+        coverage = self._compute_baseline_coverage(parts, baseline_state)
+        self._coverage_cache[machine_id] = (key, coverage)
+        return dict(coverage)
+
     def _build_machine_summary_locked(self, machine_id: str, baseline_state: str) -> dict:
         parts = self._machines.get(machine_id, {})
         part_dicts = [self._part_to_dict(rt, baseline_state, machine_id=machine_id) for rt in parts.values()]
         overall_risk = max((p["risk_ema"] for p in part_dicts), default=0.0)
         overall_namur = worst_namur([rt.namur for rt in parts.values()])
-        coverage = self._compute_baseline_coverage(parts, baseline_state)
+        coverage = self._cached_baseline_coverage(machine_id, parts, baseline_state)
         data_source = part_dicts[0]["data_source"] if part_dicts else "simulated"
         return {
             "machine_id": machine_id,

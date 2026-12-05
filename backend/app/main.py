@@ -22,7 +22,7 @@ from app.api import health, auth, machines, parts, alerts, history, stream, admi
 from app.ingest import router as ingest_router
 
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=getattr(logging, os.getenv("FORGE_LOG_LEVEL", "INFO").strip().upper(), logging.INFO),
     format="%(asctime)s.%(msecs)03d %(levelname)-8s [%(name)s] %(message)s",
     datefmt="%H:%M:%S",
 )

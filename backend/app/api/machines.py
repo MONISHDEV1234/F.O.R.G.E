@@ -15,7 +15,7 @@ def get_machines() -> dict:
     machines = list_machines()
     enriched = []
     for m in machines:
-        summary = baseline_engine.get_machine_summary(m["machine_id"], m["baseline_state"])
+        summary = baseline_engine.get_machine_summary(m["machine_id"], m["baseline_state"], m.get("machine_type"))
         enriched.append({**m, **summary})
     return {"machines": enriched}
 
@@ -29,5 +29,5 @@ def get_machine(machine_id: str) -> dict:
             detail=f"Machine '{machine_id}' not found",
         )
     m = machines[machine_id]
-    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"])
+    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"], m.get("machine_type"))
     return {**m, **summary}

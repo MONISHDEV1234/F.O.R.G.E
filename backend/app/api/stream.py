@@ -47,20 +47,42 @@ _spindle_fitted: bool = False
 _active_scenario: str = "healthy"
 
 
+_npz_cache: dict[str, tuple[float, dict[str, np.ndarray]]] = {}
+_npz_cache_lock = threading.Lock()
+
+
+def _load_npz(path: Path) -> dict[str, np.ndarray]:
+    """
+    Load a processed dataset once and keep it in memory (reloaded if the file changes).
+    A HUST scenario used to decompress the same ~10 MB archive three times per click,
+    and /replay/files decompressed it on every request.
+    """
+    mtime = path.stat().st_mtime
+    key = str(path)
+    with _npz_cache_lock:
+        cached = _npz_cache.get(key)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+        with np.load(key, allow_pickle=True) as d:
+            data = {k: d[k] for k in d.files}
+        _npz_cache[key] = (mtime, data)
+        return data
+
+
 def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str], dict, np.ndarray | None, np.ndarray | None]:
     if not _NPZ_PATH.exists():
         raise FileNotFoundError(f"Processed HUST NPZ not found at {_NPZ_PATH}")
-    d = np.load(str(_NPZ_PATH), allow_pickle=True)
+    d = _load_npz(_NPZ_PATH)
     meta = d["metadata"][0]
     feat_names = list(meta["feature_names"])
     real_wfs: np.ndarray | None = None
     win_idxs: np.ndarray | None = None
-    if "sample_waveforms" in d.files and "waveform_files" in d.files:
+    if "sample_waveforms" in d and "waveform_files" in d:
         wf_files = list(d["waveform_files"])
         if file_name in wf_files:
             f_i = wf_files.index(file_name)
             real_wfs = d["sample_waveforms"][f_i]
-            if "sample_window_indices" in d.files:
+            if "sample_window_indices" in d:
                 win_idxs = d["sample_window_indices"][f_i]
 
     for entry in meta["file_registry"]:
@@ -123,7 +145,7 @@ def _build_stream_payload(machine_id: str) -> dict | None:
     m = machines.get(machine_id)
     if m is None:
         return None
-    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"])
+    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"], m.get("machine_type"))
     return {
         "machine_id": machine_id,
         "baseline_state": m["baseline_state"],
@@ -177,7 +199,7 @@ def list_scenarios() -> dict:
 def list_replay_files() -> dict:
     if not _NPZ_PATH.exists():
         return {"files": []}
-    d = np.load(str(_NPZ_PATH), allow_pickle=True)
+    d = _load_npz(_NPZ_PATH)
     meta = d["metadata"][0]
     files = [
         {
@@ -244,7 +266,7 @@ def _run_mafaulda_worker(machine_id: str, fault_type: str, scenario_id: str, gen
     global _replay_ts
     with _replay_lock:
         _replay_ts = max(_replay_ts, time.time())
-        d = np.load(str(_MAFAULDA_NPZ_PATH), allow_pickle=True)
+        d = _load_npz(_MAFAULDA_NPZ_PATH)
         meta = d["metadata"][0]
         feat_names = list(meta["feature_names"])
         registry = meta["file_registry"]
@@ -264,12 +286,12 @@ def _run_mafaulda_worker(machine_id: str, fault_type: str, scenario_id: str, gen
 
         real_wfs = None
         win_idxs = None
-        if "sample_waveforms" in d.files and "waveform_files" in d.files:
+        if "sample_waveforms" in d and "waveform_files" in d:
             wf_files = list(d["waveform_files"])
             if target_entry["source_file"] in wf_files:
                 f_i = wf_files.index(target_entry["source_file"])
                 real_wfs = d["sample_waveforms"][f_i]
-                if "sample_window_indices" in d.files:
+                if "sample_window_indices" in d:
                     win_idxs = d["sample_window_indices"][f_i]
 
         target_entry_enriched = {
@@ -313,7 +335,7 @@ def _run_ai4i_worker(machine_id: str, gen: int) -> None:
     global _replay_ts
     with _replay_lock:
         _replay_ts = max(_replay_ts, time.time())
-        d = np.load(str(_AI4I_NPZ_PATH), allow_pickle=True)
+        d = _load_npz(_AI4I_NPZ_PATH)
         meta = d["metadata"][0]
         feat_names = list(meta["feature_names"])
         X_healthy = d["X_healthy"][:500]

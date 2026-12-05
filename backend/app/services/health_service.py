@@ -36,10 +36,11 @@ def _load_or_create(machine_id: str, machine_type: str = "cnc_mill") -> dict:
     return dict(row)
 
 
-def get_machine_state(machine_id: str) -> dict:
+def get_machine_state(machine_id: str, machine_type: str = "cnc_mill") -> dict:
+    """Return cached machine state; machine_type is only used when auto-registering."""
     with _lock:
         if machine_id not in _cache:
-            _cache[machine_id] = _load_or_create(machine_id)
+            _cache[machine_id] = _load_or_create(machine_id, machine_type)
         return _cache[machine_id].copy()
 
 
