@@ -31,6 +31,16 @@ Authentication is off by default for local demos. On a shared network set `FORGE
 Roles are `operator` (view), `engineer` (also run scenarios) and `admin` (also manage users); see
 [docs/deployment.md](docs/deployment.md#authentication--users).
 
+## Docker
+
+```bash
+docker compose up --build        # UI and API on http://127.0.0.1:8000
+docker compose exec forge python -m app.manage create-user admin --role admin
+```
+
+Data and learned baselines persist in the `forge-data` volume. The port is bound to localhost; before exposing
+it, set `FORGE_REQUIRE_AUTH=1`, a 32+ byte `SECRET_KEY` and your own `DEVICE_KEYS`.
+
 ## Architecture & ML Pipeline
 
 1. **Ingestion (`POST /api/ingest`):** Authenticates `X-Device-Key`, validates finite timestamps and `1..64` finite channels against `CHANNEL_RANGES`, checks duplicate/out-of-order/flat-line packets, and persists raw telemetry to SQLite WAL (`telemetry`) with incremental 1-second downsampling (`telemetry_1s`).

@@ -1,0 +1,18 @@
+services:
+  forge:
+    build: .
+    ports:
+      # Local only. To expose it on a network, enable auth and set real keys first.
+      - "127.0.0.1:${FORGE_PORT:-8000}:8000"
+    environment:
+      FORGE_SIMULATOR: "${FORGE_SIMULATOR:-1}"
+      FORGE_REQUIRE_AUTH: "${FORGE_REQUIRE_AUTH:-0}"
+      SECRET_KEY: "${SECRET_KEY:-change-me-32-chars-or-more}"
+      DEVICE_KEYS: "${DEVICE_KEYS:-devkey-sim-001:simulator}"
+      FORGE_ALERT_WEBHOOK_URL: "${FORGE_ALERT_WEBHOOK_URL:-}"
+    volumes:
+      - forge-data:/app/backend/data
+    restart: unless-stopped
+
+volumes:
+  forge-data:

@@ -20,6 +20,7 @@ from app.core.security import auth_guard, engineer_guard, hash_password, validat
 from app.ingest.device_keys import load_env_keys
 from app.api import health, auth, machines, metrics, parts, alerts, history, maintenance, stream, admin
 from app.ingest import router as ingest_router
+from app.web import mount_web_ui
 
 logging.basicConfig(
     level=getattr(logging, os.getenv("FORGE_LOG_LEVEL", "INFO").strip().upper(), logging.INFO),
@@ -161,6 +162,10 @@ def create_app() -> FastAPI:
         except Exception:
             safe = [{"msg": "Validation error"}]
         return JSONResponse(status_code=422, content={"detail": safe})
+
+    static_dir = os.getenv("FORGE_STATIC_DIR", "").strip()
+    if static_dir:
+        mount_web_ui(app, static_dir)
 
     return app
 
