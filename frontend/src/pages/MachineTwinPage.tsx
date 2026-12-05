@@ -33,7 +33,8 @@ import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
 import { useHasRole } from '../store/useAuthStore'
 import { getScenarioBadge } from '../config/scenarioSources'
-import type { DataSourceKind, NamurCode, PartHealth } from '../types/forge'
+import type { DataSourceKind } from '../types/forge'
+import { buildStatusHeadline, sortPartsWorstFirst } from '../utils/headline'
 import { buildOfflineSnapshot, OFFLINE_SCENARIOS } from '../utils/offlineSim'
 
 interface RiskSample {
@@ -43,13 +44,6 @@ interface RiskSample {
 
 const TREND_POINTS = 160
 
-const NAMUR_SEVERITY: Record<NamurCode, number> = {
-  F: 4,
-  O: 3,
-  M: 2,
-  C: 1,
-  N: 0,
-}
 
 const DEMO_STEPS: Array<{ preset: 'healthy' | 'inner' | 'outer' | 'ball'; caption: string }> = [
   {
@@ -82,31 +76,6 @@ function ChartEmpty({ text }: { text: string }) {
   )
 }
 
-function sortPartsWorstFirst(parts: PartHealth[]): PartHealth[] {
-  return [...parts].sort((a, b) => {
-    const sevDiff = (NAMUR_SEVERITY[b.namur_code] ?? 0) - (NAMUR_SEVERITY[a.namur_code] ?? 0)
-    if (sevDiff !== 0) return sevDiff
-    return b.risk_ema - a.risk_ema
-  })
-}
-
-function buildStatusHeadline(parts: PartHealth[], baselineState: string): string {
-  if (baselineState === 'collecting') {
-    return 'Collecting healthy baseline windows across all components…'
-  }
-  const ranked = sortPartsWorstFirst(parts)
-  const worst = ranked[0]
-  if (!worst || worst.namur_code === 'N' || worst.namur_code === 'C') {
-    return 'All components normal.'
-  }
-  const attr = worst.attribution
-  if (attr) {
-    const absZ = Math.abs(attr.top_z).toFixed(1)
-    const dir = attr.top_z >= 0 ? 'above' : 'below'
-    return `${worst.label}: ${worst.namur_label}. ${attr.top_sensor} ${absZ}σ ${dir} baseline.`
-  }
-  return `${worst.label}: ${worst.namur_label} (Risk Index ${worst.risk_ema.toFixed(0)}/100).`
-}
 
 export function MachineTwinPage() {
   const { id } = useParams<{ id: string }>()
