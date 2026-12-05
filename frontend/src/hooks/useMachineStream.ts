@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { streamUrl } from '../api/client'
+import { useAuthStore } from '../store/useAuthStore'
 import type { MachineSummary } from '../types/forge'
 
 /**
@@ -12,11 +14,12 @@ export function useMachineStream(machineId: string | undefined) {
   const rafRef = useRef<number | null>(null)
   const [snapshot, setSnapshot] = useState<MachineSummary | null>(null)
   const [connected, setConnected] = useState(false)
+  const token = useAuthStore((s) => s.token)
 
   useEffect(() => {
     if (!machineId || typeof EventSource === 'undefined') return
 
-    const es = new EventSource(`/api/stream/${encodeURIComponent(machineId)}`)
+    const es = new EventSource(streamUrl(`/api/stream/${encodeURIComponent(machineId)}`))
     es.onopen = () => setConnected(true)
     es.onerror = () => setConnected(false)
     es.onmessage = (evt) => {
@@ -42,7 +45,7 @@ export function useMachineStream(machineId: string | undefined) {
       setConnected(false)
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
     }
-  }, [machineId])
+  }, [machineId, token])
 
   return { snapshot, connected, latestRef }
 }

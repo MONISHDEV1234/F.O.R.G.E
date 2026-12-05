@@ -21,6 +21,13 @@ This creates `.env` from `.env.example`, sets up `backend/venv`, installs Python
 - **Frontend 3D Twin UI:** `http://127.0.0.1:5173` (or `http://localhost:5173`)
 - **Backend API:** `http://127.0.0.1:8000` (`/docs`, `/health`, `/api/ingest`, `/api/machines`, `/api/alerts`)
 
+### Sign-in (optional)
+
+Authentication is off by default for local demos. On a shared network set `FORGE_REQUIRE_AUTH=1` and a
+32+ byte `SECRET_KEY` in `.env`, then create a user with `cd backend && venv/bin/python -m app.manage create-user admin --role admin`.
+Roles are `operator` (view), `engineer` (also run scenarios) and `admin` (also manage users); see
+[docs/deployment.md](docs/deployment.md#authentication--users).
+
 ## Architecture & ML Pipeline
 
 1. **Ingestion (`POST /api/ingest`):** Authenticates `X-Device-Key`, validates finite timestamps and `1..64` finite channels against `CHANNEL_RANGES`, checks duplicate/out-of-order/flat-line packets, and persists raw telemetry to SQLite WAL (`telemetry`) with incremental 1-second downsampling (`telemetry_1s`).

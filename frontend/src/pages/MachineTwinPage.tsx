@@ -29,6 +29,7 @@ import { MachineTwin3D } from '../components/MachineTwin3D'
 import { NamurBadge } from '../components/NamurBadge'
 import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
+import { useHasRole } from '../store/useAuthStore'
 import { getScenarioBadge } from '../config/scenarioSources'
 import type { DataSourceKind, NamurCode, PartHealth } from '../types/forge'
 import { buildOfflineSnapshot, OFFLINE_SCENARIOS } from '../utils/offlineSim'
@@ -105,6 +106,9 @@ export function MachineTwinPage() {
   const setAutoFocus = useForgeStore((s) => s.setAutoFocus)
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
   const setOfflineSimMode = useForgeStore((s) => s.setOfflineSimMode)
+  // Scenario injection and simulator overrides need the engineer role when auth is on.
+  const canControl = useHasRole('engineer') || offlineSimMode
+  const controlTitle = canControl ? undefined : 'Requires the engineer role'
 
   const [autoFocusPaused, setAutoFocusPaused] = useState(false)
   const [history, setHistory] = useState<RiskSample[]>([])
@@ -454,6 +458,8 @@ export function MachineTwinPage() {
               <button
                 type="button"
                 onClick={() => setAdvancedOpen((v) => !v)}
+                disabled={!canControl}
+                title={controlTitle}
                 className="flex-1 rounded border border-slate-700 bg-slate-900/80 px-2 py-1 text-[10px] font-medium text-slate-200 hover:border-sky-400"
               >
                 {advancedOpen ? 'Close Engineer' : 'Advanced / engineer'}
@@ -493,6 +499,8 @@ export function MachineTwinPage() {
               aria-label="Scenario"
               value={selectedScenario}
               onChange={(e) => void runScenario(e.target.value)}
+              disabled={!canControl}
+              title={controlTitle}
               className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-medium text-slate-100"
             >
               {scenarios.map((sc) => (
@@ -507,6 +515,8 @@ export function MachineTwinPage() {
               <select
                 aria-label="Pick a HUST file"
                 value={selectedFile}
+                disabled={!canControl}
+                title={controlTitle}
                 onChange={async (e) => {
                   const fn = e.target.value
                   setSelectedFile(fn)
@@ -536,7 +546,8 @@ export function MachineTwinPage() {
               <button
                 type="button"
                 onClick={startDemo}
-                disabled={demoRunning}
+                disabled={demoRunning || !canControl}
+                title={controlTitle}
                 className="flex-1 rounded bg-sky-500 px-2 py-1 text-[11px] font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
               >
                 {demoRunning ? `Demo (${demoStepIdx + 1}/4)…` : 'Start Demo'}
@@ -544,6 +555,8 @@ export function MachineTwinPage() {
               <button
                 type="button"
                 onClick={stopAndReset}
+                disabled={!canControl}
+                title={controlTitle}
                 className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-red-400"
               >
                 Reset
@@ -559,6 +572,11 @@ export function MachineTwinPage() {
                 <option value={18}>18s</option>
               </select>
             </div>
+            {!canControl && (
+              <p data-testid="role-notice" className="text-[10px] leading-tight text-amber-300/90">
+                View only: scenario controls need the engineer role.
+              </p>
+            )}
             {(replayMsg || replayError || demoRunning || selectedScenario === 'unbalance' || selectedScenario === 'misalignment') && (
               <p className={`text-[10px] leading-tight ${replayError ? 'text-red-400' : 'text-slate-400'}`}>
                 {demoRunning

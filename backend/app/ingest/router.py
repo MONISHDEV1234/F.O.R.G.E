@@ -24,6 +24,7 @@ from app.ingest.validation import validate_packet
 from app.services.health_service import get_machine_state, record_ingest
 from app.core.db import execute, get_conn
 from app.ml.registry import available_machine_types
+from app.core.security import auth_guard
 
 log = logging.getLogger("forge.ingest")
 router = APIRouter()
@@ -175,6 +176,7 @@ def _warn_slow_ingest(machine_id: str, elapsed_ms: float) -> None:
 @router.get(
     "/api/ingest/status",
     summary="Summary of all registered machines and their baseline state",
+    dependencies=[Depends(auth_guard)],
 )
 def ingest_status():
     from app.services.health_service import list_machines
