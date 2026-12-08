@@ -214,3 +214,31 @@ class TestIndependentRngStreams:
         for _ in range(5):  # before onset_s=0.5
             assert g_h.next_packet().channels == g_f.next_packet().channels
         assert (g_h._phases == g_f._phases).all()
+
+
+def test_multi_machine_runner_keeps_each_machines_packets_in_order(monkeypatch):
+    """A shared queue used to let two consumers ingest one machine's packets concurrently and out of order."""
+    import time as _time
+    import uuid as _uuid
+
+    from fastapi.testclient import TestClient
+
+    from app.ingest import validation
+    from app.main import app
+    from app.virtual_lab.models import VirtualMachineConfig
+    from app.virtual_lab.runner import VirtualLabRunner
+
+    seen: list[bool] = []
+    orig = validation.ValidationState._check_locked
+
+    def spy(self, ts, ch):
+        out = orig(self, ts, ch)
+        seen.append(out[2])
+        return out
+
+    monkeypatch.setattr(validation.ValidationState, "_check_locked", spy)
+    cfgs = [VirtualMachineConfig(machine_id=f"order_{_uuid.uuid4().hex[:6]}", sample_hz=10.0, seed=i) for i in range(5)]
+    with TestClient(app) as client:
+        summary = VirtualLabRunner(cfgs, scenario_name="order", seed=1, client=client, start_ts=_time.time()).run(duration_s=6.0, realtime=False)
+    assert summary.accepted_packets == 5 * 60
+    assert len(seen) == 300 and not any(seen), f"{sum(seen)} packets arrived out of order"
