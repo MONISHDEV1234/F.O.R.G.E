@@ -37,6 +37,14 @@ def prometheus() -> PlainTextResponse:
             for p in summary["parts"] if p["fitted"]
         ]
     out += risk
+    from app.connectors.mqtt_source import get_mqtt
+
+    mqtt = get_mqtt()
+    if mqtt is not None:
+        st = mqtt.status()
+        out += ["# HELP forge_mqtt_messages_total MQTT messages by outcome.", "# TYPE forge_mqtt_messages_total counter"]
+        out += [f'forge_mqtt_messages_total{{result="{k}"}} {st[k]}' for k in ("received", "accepted", "rejected", "dropped")]
+        out += ["# TYPE forge_mqtt_connected gauge", f"forge_mqtt_connected {int(st['connected'])}"]
     out += ["# HELP forge_alerts_unresolved Unresolved alert episodes.", "# TYPE forge_alerts_unresolved gauge"]
     rows = fetchall(
         "SELECT namur_state, status, COUNT(*) AS n FROM alerts WHERE status != 'resolved' GROUP BY namur_state, status"

@@ -58,6 +58,23 @@ it, set `FORGE_REQUIRE_AUTH=1`, a 32+ byte `SECRET_KEY` and your own `DEVICE_KEY
   `config/machines/<type>.json`. Flow: pending → approved (engineer) → done; completing it resolves the alert.
   API: `GET/POST /api/maintenance`, `PATCH /api/maintenance/{id}`.
 
+## MQTT ingest
+
+Set `FORGE_MQTT_URL` (e.g. `mqtt://user:pass@broker:1883`, or `mqtts://` for TLS) and FORGE subscribes to
+`FORGE_MQTT_TOPIC` (default `forge/+/telemetry`; the `+` level is the machine id). Payloads are JSON, either
+`{"ts": 1765000000.2, "channels": {"rpm": 3200, "motor_temp": 61.2}}` or a flat `{"rpm": 3200, "motor_temp": 61.2}`
+(`ts` defaults to receive time). Messages go through the same validation, storage and scoring as `POST /api/ingest`.
+Device keys do not apply: protect the topic with broker authentication and ACLs.
+
+Try it locally:
+
+```bash
+FORGE_MQTT_URL=mqtt://mqtt:1883 FORGE_SIMULATOR=0 docker compose --profile mqtt up --build
+python edge/edge_node_sim.py --mqtt mqtt://localhost:1883 --machine lathe_01   # needs: pip install paho-mqtt
+```
+
+Connection state and counters: `/health` (`mqtt`), `/api/ingest/status`, and `forge_mqtt_*` in `/metrics`.
+
 ## Export & monitoring
 
 *History* has **Export CSV** buttons (`/api/alerts/export.csv`, `/api/history/{machine}/risk.csv`).
