@@ -307,3 +307,7 @@ export async function downloadCsv(path: string, filename: string): Promise<void>
   a.click()
   URL.revokeObjectURL(url)
 }
+
+export function learnOperatingPoint(machineId: string): Promise<{ learned: string[]; waiting: Record<string, number> }> {
+  return apiJson(`/api/machines/${encodeURIComponent(machineId)}/learn-operating-point`, { method: 'POST' })
+}

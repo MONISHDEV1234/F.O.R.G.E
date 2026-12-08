@@ -1,0 +1,42 @@
+{
+  "seeds": 5,
+  "learn_after_s": 70.0,
+  "results": {
+    "steady": {
+      "healthy_m_plus_pct": 0.013888888888888888,
+      "healthy_o_plus_pct": 0.0,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 0.0
+    },
+    "load_step": {
+      "healthy_m_plus_pct": 0.020833333333333332,
+      "healthy_o_plus_pct": 0.0,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 27.5
+    },
+    "load_ramp_and_back": {
+      "healthy_m_plus_pct": 6.451388888888889,
+      "healthy_o_plus_pct": 3.763888888888889,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 58.041666666666664
+    },
+    "rpm_change": {
+      "healthy_m_plus_pct": 0.7430555555555556,
+      "healthy_o_plus_pct": 0.7013888888888888,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 25.0
+    },
+    "fault_at_learned_point": {
+      "healthy_m_plus_pct": 0.16260162601626016,
+      "healthy_o_plus_pct": 0.05420054200542006,
+      "fault_tpr_pct": 100.0,
+      "unlearned_pct": 0.0
+    },
+    "fault_after_load_step": {
+      "healthy_m_plus_pct": 0.0413564929693962,
+      "healthy_o_plus_pct": 0.016542597187758478,
+      "fault_tpr_pct": 100.0,
+      "unlearned_pct": 22.0
+    }
+  }
+}

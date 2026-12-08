@@ -58,6 +58,23 @@ it, set `FORGE_REQUIRE_AUTH=1`, a 32+ byte `SECRET_KEY` and your own `DEVICE_KEY
   `config/machines/<type>.json`. Flow: pending → approved (engineer) → done; completing it resolves the alert.
   API: `GET/POST /api/maintenance`, `PATCH /api/maintenance/{id}`.
 
+## Speed and load changes
+
+A baseline learned at one speed/load used to raise false alarms as soon as the machine ran at another one.
+Machine types now declare **operating channels** (`config/machines/cnc_mill.json`: `rpm` ±150, `load_pct` ±8):
+
+- A part is scored only against a baseline learned at the current operating point.
+- At a speed/load it has not learned, it shows **C (not learned yet)** instead of M/O/F.
+- While speed/load is changing, scoring pauses until it settles.
+- After the machine has run normally at the new point for the warmup period, an engineer clicks
+  **Learn this operating point** (`POST /api/machines/{id}/learn-operating-point`), or set
+  `FORGE_AUTO_LEARN_OPERATING_POINTS=1` to learn new points automatically.
+
+Trade-off: a part at an unlearned point is not monitored, so a fault there is not caught until the point is learned.
+Auto-learn closes that gap but would learn a fault that starts at the same moment as a speed/load change.
+Use commanded values (setpoints) as operating channels: a fault that moves one of them looks like a new operating point.
+Measured with `evaluation/operating_regimes.py`; results in `reports/operating_points_*.json`.
+
 ## MQTT ingest
 
 Set `FORGE_MQTT_URL` (e.g. `mqtt://user:pass@broker:1883`, or `mqtts://` for TLS) and FORGE subscribes to

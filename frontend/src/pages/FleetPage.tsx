@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { fetchAlertSummary, fetchMachines, inferDataSource } from '../api/client'
 import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
+import { formatOperatingPoint } from '../components/OperatingPointBanner'
 import { DataSourceBadge } from '../components/DataSourceBadge'
 import { NamurBadge } from '../components/NamurBadge'
 import { useForgeStore } from '../store/useForgeStore'
@@ -100,6 +101,13 @@ function MachineCard({ m, openAlerts }: { m: MachineSummary; openAlerts: number 
             <div className={`h-full transition-all ${riskBarColor(m.overall_risk)}`} style={{ width: `${Math.min(100, m.overall_risk)}%` }} />
           </div>
         </div>
+      )}
+
+      {!stale && !learning && (m.operating_unlearned_parts?.length ?? 0) > 0 && (
+        <p className="rounded border border-blue-500/30 bg-blue-500/5 px-3 py-1.5 text-[11px] text-blue-200">
+          New operating point{m.operating_point ? ` (${formatOperatingPoint(m.operating_point)})` : ''}:{' '}
+          {m.operating_unlearned_parts!.length} part{m.operating_unlearned_parts!.length === 1 ? '' : 's'} waiting to learn it
+        </p>
       )}
 
       <div className="flex flex-wrap gap-1.5">

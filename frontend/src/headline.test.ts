@@ -15,4 +15,8 @@ describe('status headline', () => {
   it('says all normal once active', () => {
     expect(buildStatusHeadline([part('Spindle', 'N', 9)], 'active')).toBe('All components normal.')
   })
+  it('does not call unscored parts normal', () => {
+    const p = { ...part('Coolant', 'C', 0), operating_state: 'unlearned' } as PartHealth
+    expect(buildStatusHeadline([p, part('Spindle', 'N', 5)], 'active')).toBe('New operating point: 1 of 2 components not scored until it is learned.')
+  })
 })

@@ -46,7 +46,7 @@ class TestPhase12Integration:
             assert data["baseline_state"] == "active"
             assert data["namur_code"] == "N"
             row = fetchone("SELECT COUNT(*) AS cnt FROM telemetry WHERE machine_id = ?", (mid,))
-            assert row["cnt"] == 55 * 18
+            assert row["cnt"] == 55 * 19  # 18 sensor channels + load_pct (operating point)
 
     def test_scenario_b_bearing_fault_and_alert_ownership(self):
         mid = _uid("p12_b")
@@ -115,7 +115,12 @@ class TestPhase12Integration:
         with TestClient(app) as client:
             summary = VirtualLabRunner([cfg], scenario_name="p12_e", seed=42, client=client, start_ts=time.time()).run(duration_s=6.5, realtime=False)
             assert summary.accepted_packets == 65
-            assert client.get(f"/api/machines/{mid}").json()["overall_risk"] >= 35.0
+            # A healthy load change used to score as an anomaly (risk >= 35). With operating-point
+            # tracking it is reported as "not learned yet" instead of raising M/O/F.
+            m = client.get(f"/api/machines/{mid}").json()
+            assert m["namur_code"] not in ("M", "O", "F")
+            states = {p["operating_state"] for p in m["parts"] if p["last_ts"]}
+            assert states and states <= {"unlearned", "transition"}  # run ends 0.5 s after the change
 
     def test_scenario_f_sensor_disconnect_and_reconnect(self):
         mid = _uid("p12_f")
