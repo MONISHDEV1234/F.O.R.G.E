@@ -89,3 +89,18 @@ def delete_machine(
 
     invalidate_replay(machine_id)
     return {"deleted": machine_id, "purged_rows": deleted}
+
+
+@router.post(
+    "/{machine_id}/learn-operating-point",
+    summary="Learn the machine's current operating point (engineer; only while it runs normally)",
+    dependencies=[Depends(engineer_guard)],
+)
+def learn_operating_point(machine_id: str) -> dict:
+    machines = {m["machine_id"]: m for m in list_machines()}
+    if machine_id not in machines:
+        raise _not_found(machine_id)
+    out = baseline_engine.learn_operating_point(machine_id, machines[machine_id].get("machine_type") or "cnc_mill")
+    if not out["learned"] and not out["waiting"]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No part is at an unlearned operating point")
+    return {"machine_id": machine_id, **out}

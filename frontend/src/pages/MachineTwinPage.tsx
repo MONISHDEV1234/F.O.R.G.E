@@ -28,6 +28,7 @@ import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
 import { DataSourceBadge } from '../components/DataSourceBadge'
 import { MachineAdminPanel } from '../components/MachineAdminPanel'
 import { MachineTwin3D } from '../components/MachineTwin3D'
+import { OperatingPointBanner } from '../components/OperatingPointBanner'
 import { NamurBadge } from '../components/NamurBadge'
 import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
@@ -116,6 +117,7 @@ export function MachineTwinPage() {
     coolant_flow: 12.5,
     cabinet_temp: 38.0,
     power_draw: 7.2,
+    load_pct: 40,
   })
 
   useEffect(() => {
@@ -397,7 +399,7 @@ export function MachineTwinPage() {
               <button type="button" onClick={() => setAdvancedOpen(false)} className="text-xs text-slate-400">Close</button>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
             {[
               { key: 'spindle_vib_rms', label: 'Spindle Vib', min: 0.1, max: 2.5, step: 0.05 },
               { key: 'motor_temp', label: 'Motor °C', min: 40, max: 130, step: 1 },
@@ -406,6 +408,7 @@ export function MachineTwinPage() {
               { key: 'coolant_flow', label: 'Cool L/m', min: 0.5, max: 20, step: 0.5 },
               { key: 'cabinet_temp', label: 'Cab °C', min: 25, max: 95, step: 1 },
               { key: 'power_draw', label: 'Power kW', min: 3, max: 20, step: 0.5 },
+              { key: 'load_pct', label: 'Load %', min: 10, max: 100, step: 5 },
             ].map((s) => (
               <label key={s.key} className="flex flex-col gap-0.5 rounded border border-slate-800 bg-slate-950/60 p-1.5">
                 <div className="flex justify-between font-mono text-[10px]">
@@ -512,6 +515,8 @@ export function MachineTwinPage() {
               </button>
             </div>
           </div>
+
+          {!offlineSimMode && <OperatingPointBanner machine={machine} />}
 
           {manageOpen && !offlineSimMode && (
             <MachineAdminPanel machine={machine} onClose={() => setManageOpen(false)} />
@@ -661,6 +666,16 @@ export function MachineTwinPage() {
                       <span className="truncate text-[11px] font-medium">{p.label}</span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      {p.operating_state === 'unlearned' && (
+                        <span title="No baseline for this speed/load yet; not scored" className="rounded border border-blue-400/40 bg-blue-500/10 px-1 py-0.5 text-[10px] text-blue-200">
+                          new point
+                        </span>
+                      )}
+                      {p.operating_state === 'transition' && (
+                        <span title="Speed/load is changing; scoring paused" className="rounded border border-slate-600 px-1 py-0.5 text-[10px] text-slate-300">
+                          changing
+                        </span>
+                      )}
                       <DataSourceBadge source={src} />
                       <span className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[10px]">
                         {p.namur_code}·{p.risk_ema.toFixed(0)}

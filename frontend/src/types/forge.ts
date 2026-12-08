@@ -98,7 +98,14 @@ export interface PartHealth {
   replay_meta?: ReplayMeta | null
   last_ts: number
   last_dt: number | null
+  /** null when the machine type has no operating channels */
+  operating_state?: OperatingState | null
+  operating_baselines?: Array<Record<string, [number, number]>>
+  pending_windows?: number
+  pending_needed?: number
 }
+
+export type OperatingState = 'learned' | 'unlearned' | 'transition'
 
 export interface MachineSummary {
   machine_id: string
@@ -112,6 +119,9 @@ export interface MachineSummary {
   namur_label: string
   baseline_coverage?: BaselineCoverage
   parts: PartHealth[]
+  operating_point?: Record<string, number> | null
+  operating_unlearned_parts?: string[]
+  auto_learn_operating_points?: boolean
 }
 
 export interface AlertRecord {

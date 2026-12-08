@@ -28,6 +28,8 @@ CHANNEL_RANGES: dict[str, tuple[float, float]] = {
     "spindle_vib_crest": (0.0, 50.0),
     # RPM
     "rpm": (0.0, 30_000.0),
+    # Commanded/programmed spindle load (%), an operating-point channel
+    "load_pct": (0.0, 200.0),
     # Current (A)
     "motor_current": (0.0, 500.0),
     # Temperatures (°C)

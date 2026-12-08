@@ -228,6 +228,7 @@ class VirtualMachineGenerator:
             "spindle_vib_rms": round(min(99.9, max(0.0, rms)), 5),
             "spindle_vib_crest": round(min(49.9, max(0.0, crest)), 4),
             "rpm": round(min(29999.0, max(0.0, rpm + float(self._rng.normal(0.0, 5.0)))), 2),
+            "load_pct": round(min(199.0, max(0.0, 100.0 * load + float(self._rng.normal(0.0, 0.3)))), 2),
             "motor_current": round(max(0.0, 7.5 + 8.0 * load + float(self._rng.normal(0.0, 0.15))), 3),
             "motor_temp": round(52.0 + 18.0 * load + float(self._rng.normal(0.0, 0.25)), 2),
             "motor_vib_rms": round(min(99.9, max(0.0, motor_vib)), 5),

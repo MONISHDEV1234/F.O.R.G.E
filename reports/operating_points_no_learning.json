@@ -1,0 +1,42 @@
+{
+  "seeds": 5,
+  "learn_after_s": null,
+  "results": {
+    "steady": {
+      "healthy_m_plus_pct": 0.013888888888888888,
+      "healthy_o_plus_pct": 0.0,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 0.0
+    },
+    "load_step": {
+      "healthy_m_plus_pct": 0.006944444444444444,
+      "healthy_o_plus_pct": 0.0,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 85.83333333333333
+    },
+    "load_ramp_and_back": {
+      "healthy_m_plus_pct": 2.8819444444444446,
+      "healthy_o_plus_pct": 1.6319444444444444,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 67.625
+    },
+    "rpm_change": {
+      "healthy_m_plus_pct": 0.7361111111111112,
+      "healthy_o_plus_pct": 0.7013888888888888,
+      "fault_tpr_pct": null,
+      "unlearned_pct": 82.91666666666667
+    },
+    "fault_at_learned_point": {
+      "healthy_m_plus_pct": 0.16260162601626016,
+      "healthy_o_plus_pct": 0.05420054200542006,
+      "fault_tpr_pct": 100.0,
+      "unlearned_pct": 0.0
+    },
+    "fault_after_load_step": {
+      "healthy_m_plus_pct": 0.008271298593879239,
+      "healthy_o_plus_pct": 0.0,
+      "fault_tpr_pct": 0.0,
+      "unlearned_pct": 88.66666666666667
+    }
+  }
+}

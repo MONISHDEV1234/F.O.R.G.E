@@ -25,6 +25,10 @@ export function buildStatusHeadline(parts: PartHealth[], baselineState: string):
   if (baselineState === 'collecting' && !alarming) {
     return 'Collecting healthy baseline windows across all components…'
   }
+  const unlearned = parts.filter((p) => p.operating_state === 'unlearned').length
+  if (!alarming && unlearned > 0) {
+    return `New operating point: ${unlearned} of ${parts.length} components not scored until it is learned.`
+  }
   if (!worst || worst.namur_code === 'N' || worst.namur_code === 'C') {
     return 'All components normal.'
   }

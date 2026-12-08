@@ -4,6 +4,9 @@
    Pooled primary recall for `outer` is `80.17%` (`95%` CI: `[61.14%, 97.76%]`), dropping to `60.90%` in Rotation 3 (`train N@04 → val N@00 → test @02`), where `O602.mat` (`1.01%`, `0` episodes) and `O802.mat` (`3.52%`, `0` episodes) are missed. Feature amplitudes in these files are 3–17× above normal; our unverified hypothesis is that axis-aligned `IsolationForest` splits trained on a single loaded file (`N@04`) paired with higher-variance `N@00` validation inflate the calibrated threshold (`0.218`) above their scores.
 
 2. **Operating-condition & load dependence:**
+   *Live machines:* machine types with `operating_channels` (e.g. `cnc_mill`: `rpm`, `load_pct`) keep one baseline per learned
+   speed/load and report unlearned points as NAMUR C instead of alarming (see README "Speed and load changes"). Faults at an
+   unlearned point are not detected until it is learned. *The HUST replay below has no speed/load channel and is not affected by this.*
    Detection is sensitive to which load is used for baseline training. In Rotation 2 (`train N@02 → test @00`), window FAR reaches `18.39%` (`25` false episodes in `50.0 s`). In the single-part replay (`N600 + N602 → N604`), unseen `400 W` load triggered `57/199` NAMUR `M` windows. Training on 2 loads (`00 + 02 → 04`) reduces `04` NAMUR `M` to `1.81%`, but `02 + 04 → 00` still yields `16.18%` `M` and `26.03%` `O/F` FAR.
 
 3. **Cross-bearing transfer limitation (Protocol 2):**

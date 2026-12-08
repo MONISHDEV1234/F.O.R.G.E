@@ -30,6 +30,7 @@ DEFAULT_PROFILE = {
     "spindle_vib_rms":   {"base": 0.30, "noise": 0.02},
     "spindle_vib_crest": {"base": 2.80, "noise": 0.10},
     "rpm":               {"base": 3200, "noise": 20.0},
+    "load_pct":          {"base": 40.0, "noise": 0.5},   # commanded spindle load (operating point)
     "motor_current":     {"base": 11.5, "noise": 0.3},
     "motor_temp":        {"base": 62.0, "noise": 0.5},
     "motor_vib_rms":     {"base": 0.25, "noise": 0.02},

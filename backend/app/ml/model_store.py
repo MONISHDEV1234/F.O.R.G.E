@@ -25,7 +25,7 @@ import numpy as np
 
 log = logging.getLogger("forge.models")
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2 adds per-operating-point baselines; version 1 files still load
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 
 
@@ -47,7 +47,20 @@ def _part_path(machine_id: str, part_id: str) -> Path:
     return model_dir() / machine_id / f"{part_id}.pkl"
 
 
-def save_part(machine_id: str, machine_type: str, part_id: str, detector, feature_names: list[str], train_windows: list[np.ndarray]) -> bool:
+def _stack(windows: list[np.ndarray]) -> np.ndarray:
+    return np.stack(windows, axis=0).astype(np.float32) if windows else np.zeros((0, 0), np.float32)
+
+
+def save_part(
+    machine_id: str,
+    machine_type: str,
+    part_id: str,
+    detector,
+    feature_names: list[str],
+    train_windows: list[np.ndarray],
+    regimes: list[tuple] | None = None,
+) -> bool:
+    """regimes: [(detector, train_windows, op_lo, op_hi), ...] for operating-point baselines."""
     if not enabled():
         return False
     try:
@@ -59,7 +72,8 @@ def save_part(machine_id: str, machine_type: str, part_id: str, detector, featur
             "part_id": part_id,
             "feature_names": list(feature_names),
             "detector": detector,
-            "train_windows": np.stack(train_windows, axis=0).astype(np.float32) if train_windows else np.zeros((0, 0), np.float32),
+            "train_windows": _stack(train_windows),
+            "regimes": [(det, _stack(w), dict(lo), dict(hi)) for det, w, lo, hi in (regimes or [])],
             "saved_at": time.time(),
         }
         # Atomic replace so a crash mid-write never leaves a truncated model behind.
@@ -91,7 +105,7 @@ def load_part(machine_id: str, machine_type: str, part_id: str, expected_feature
         return None
     if (
         not isinstance(payload, dict)
-        or payload.get("version") != FORMAT_VERSION
+        or payload.get("version") not in (1, FORMAT_VERSION)
         or payload.get("machine_type") != machine_type
         or list(payload.get("feature_names") or []) != list(expected_features)
         or not getattr(payload.get("detector"), "fitted", False)

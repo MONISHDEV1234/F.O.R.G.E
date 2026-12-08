@@ -5,7 +5,7 @@ app/ml/registry.py — Machine & part registry loaded from config/machines/<type
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -34,6 +34,8 @@ class MachineSpec:
     display_name: str
     parts: tuple[PartSpec, ...]
     sensor_to_part: dict[str, str]
+    # channel -> tolerance; empty = no operating-point tracking (single baseline per part)
+    operating_channels: dict[str, float] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=16)
@@ -68,6 +70,7 @@ def load_machine_spec(machine_type: str = "cnc_mill") -> MachineSpec:
         display_name=raw.get("display_name", machine_type),
         parts=tuple(parts),
         sensor_to_part=sensor_to_part,
+        operating_channels={str(k): float(v) for k, v in (raw.get("operating_channels") or {}).items() if float(v) > 0},
     )
 
 
