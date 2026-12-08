@@ -190,5 +190,8 @@ def _warn_slow_ingest(machine_id: str, elapsed_ms: float) -> None:
     dependencies=[Depends(auth_guard)],
 )
 def ingest_status():
+    from app.connectors.mqtt_source import get_mqtt
     from app.services.health_service import list_machines
-    return {"machines": list_machines()}
+
+    mqtt = get_mqtt()
+    return {"machines": list_machines(), "mqtt": mqtt.status() if mqtt else {"enabled": False}}

@@ -26,8 +26,12 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
+      - name: Start an MQTT broker for the MQTT integration test
+        run: docker run -d --name mqtt -p 127.0.0.1:1883:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf
       - name: Pytest
         working-directory: backend
+        env:
+          FORGE_TEST_MQTT_URL: mqtt://127.0.0.1:1883
         run: python -m pytest -q
       - name: Demo smoke test (HUST replay presets over HTTP + SSE)
         env:

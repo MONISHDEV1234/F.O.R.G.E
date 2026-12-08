@@ -84,6 +84,10 @@ async def lifespan(app: FastAPI):
     else:
         log.info("Built-in simulator disabled (FORGE_SIMULATOR=0).")
 
+    # 6. MQTT connector (only when FORGE_MQTT_URL is set)
+    from app.connectors import mqtt_source
+    mqtt_source.start_from_env()
+
     log.info(
         "Startup complete. Backend on %s:%s (db=%s, warmup=%d, retention=%dh, device_keys=%d)",
         settings.host,
@@ -98,6 +102,7 @@ async def lifespan(app: FastAPI):
     # Shutdown
     if sim_enabled:
         sim.stop()
+    mqtt_source.stop()
     retention_service.stop()
     history_service.stop()
     log.info("Shutting down.")

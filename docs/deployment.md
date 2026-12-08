@@ -32,6 +32,10 @@ Copy `.env.example` to `.env` and replace all placeholder values before use:
 | `FORGE_SIMULATOR` | Run the built-in CNC simulator (`0` when only real edge nodes send data) | `1` |
 | `RISK_EMA_ALPHA` | EMA smoothing factor `(0, 1)` for the risk index | `0.25` |
 | `FORGE_LOG_LEVEL` | Backend log level (`DEBUG`, `INFO`, `WARNING`) | `INFO` |
+| `FORGE_MQTT_URL` | Subscribe to an MQTT broker (`mqtt://user:pass@host:1883`, `mqtts://…`). Device keys do not apply; secure the broker | unset |
+| `FORGE_MQTT_TOPIC` | Subscription; the first `+` level is the machine id | `forge/+/telemetry` |
+| `FORGE_MQTT_QOS` | Subscription QoS (0–2) | `1` |
+| `FORGE_MQTT_CA_FILE` | CA bundle for `mqtts://` with a private CA | system CAs |
 | `FORGE_ALERT_WEBHOOK_URL` | POST a JSON notification when an alert opens or escalates to F (includes a Slack-compatible `text`) | unset |
 | `FORGE_ALERT_WEBHOOK_SECRET` | HMAC-SHA256 key for the `X-Forge-Signature` header | unset |
 | `FORGE_ALERT_WEBHOOK_MIN_STATE` | `O` notifies on Out of Spec and Failure; `F` only on Failure | `O` |

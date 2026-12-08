@@ -20,6 +20,7 @@ Flags:
   --jitter    Max ts jitter (s) (default: 0.05)
   --fault     Inject fault mode (nominal|bearing_fault|thermal_fault|tool_wear)
   --duration  Stop after N seconds (0=run forever)
+  --mqtt      Publish to an MQTT broker instead of HTTP, e.g. mqtt://localhost:1883
 """
 from __future__ import annotations
 import argparse
@@ -92,6 +93,25 @@ def _post(url: str, key: str, payload: dict, timeout: float = 2.0) -> dict | Non
         return None
 
 
+def _mqtt_connect(url: str):
+    try:
+        import paho.mqtt.client as mqtt
+    except ImportError:
+        sys.exit("--mqtt needs paho-mqtt: pip install paho-mqtt")
+    import urllib.parse
+
+    u = urllib.parse.urlsplit(url)
+    tls = u.scheme in ("mqtts", "ssl")
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"forge-edge-{random.randint(0, 1 << 30)}")
+    if u.username:
+        client.username_pw_set(urllib.parse.unquote(u.username), urllib.parse.unquote(u.password or ""))
+    if tls:
+        client.tls_set()
+    client.connect(u.hostname or "localhost", u.port or (8883 if tls else 1883), keepalive=30)
+    client.loop_start()
+    return client
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="F.O.R.G.E. Edge Node Simulator")
     ap.add_argument("--host",     default="http://localhost:8000")
@@ -103,7 +123,13 @@ def main() -> None:
     ap.add_argument("--jitter",   type=float, default=0.05, help="Max random ±ts jitter (seconds)")
     ap.add_argument("--fault",    default="nominal", choices=["nominal","bearing_fault","thermal_fault","tool_wear"])
     ap.add_argument("--duration", type=float, default=0.0, help="Stop after N seconds (0=forever)")
+    ap.add_argument("--mqtt", default="", metavar="URL",
+                    help="publish to an MQTT broker (mqtt://[user:pass@]host:1883) instead of HTTP; needs paho-mqtt")
+    ap.add_argument("--topic", default="forge/{machine}/telemetry", help="MQTT topic ({machine} is replaced)")
     args = ap.parse_args()
+
+    mqtt_client = _mqtt_connect(args.mqtt) if args.mqtt else None
+    topic = args.topic.replace("{machine}", args.machine)
 
     url = f"{args.host}/api/ingest"
     node = EdgeNode(machine_id=args.machine, fault_mode=args.fault)
@@ -113,7 +139,8 @@ def main() -> None:
     sent = 0
     errors = 0
 
-    print(f"[EDGE] machine={args.machine}  host={args.host}  hz={args.hz}  "
+    target = f"mqtt {args.mqtt} topic={topic}" if mqtt_client else f"host={args.host}"
+    print(f"[EDGE] machine={args.machine}  {target}  hz={args.hz}  "
           f"jitter=±{args.jitter}s  fault={args.fault}")
     print("[EDGE] Press Ctrl+C to stop.\n")
 
@@ -132,6 +159,19 @@ def main() -> None:
                     "channels":   channels,
                     "machine_type": args.machine_type,
                 }
+                if mqtt_client is not None:
+                    info = mqtt_client.publish(topic, json.dumps(payload), qos=1)
+                    if info.rc == 0:
+                        sent += 1
+                        if sent % int(args.hz * 5) == 0:
+                            print(f"[{args.machine}] #{sent:5d} published ts={ts:.3f}")
+                    else:
+                        errors += 1
+                        print(f"[{args.machine}] publish failed rc={info.rc}")
+                    next_tick += interval
+                    if args.duration > 0 and time.time() - start_wall >= args.duration:
+                        break
+                    continue
                 resp = _post(url, args.key, payload)
                 if resp:
                     sent += 1
@@ -155,6 +195,9 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
 
+    if mqtt_client is not None:
+        mqtt_client.loop_stop()
+        mqtt_client.disconnect()
     print(f"\n[EDGE] Done. Sent={sent}  Errors={errors}")
 
 

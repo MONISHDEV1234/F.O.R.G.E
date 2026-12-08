@@ -34,6 +34,7 @@ class HealthResponse(BaseModel):
     local_llm_reachable: bool
     local_llm_status: str
     gemini_configured: bool
+    mqtt: dict | None = None
 
 
 _start = time.time()
@@ -104,6 +105,16 @@ def check_local_llm_health(use_cache: bool = True) -> tuple[bool, bool, str]:
     return True, reachable, status_label
 
 
+def _mqtt_health() -> dict | None:
+    from app.connectors.mqtt_source import get_mqtt
+
+    conn = get_mqtt()
+    if conn is None:
+        return None
+    s = conn.status()
+    return {"connected": s["connected"], "topic": s["topic"], "accepted": s["accepted"], "rejected": s["rejected"]}
+
+
 @router.get("/health", response_model=HealthResponse, tags=["health"])
 @router.get("/api/health", response_model=HealthResponse, tags=["health"])
 def health():
@@ -128,4 +139,5 @@ def health():
         local_llm_reachable=llm_reachable,
         local_llm_status=llm_status,
         gemini_configured=bool(settings.gemini_api_key),
+        mqtt=_mqtt_health(),
     )
