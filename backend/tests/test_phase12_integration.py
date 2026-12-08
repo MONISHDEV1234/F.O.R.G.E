@@ -84,7 +84,11 @@ class TestPhase12Integration:
             assert summary.accepted_packets == 210
             assert client.get(f"/api/machines/{m0}").json()["namur_code"] == "N"
             assert client.get(f"/api/machines/{m1}").json()["namur_code"] in ("O", "F")
-            assert client.get(f"/api/machines/{m2}").json()["namur_code"] in ("M", "O", "F")
+            # m2 is healthy and only changes load. That used to raise an alarm; it is now reported as a
+            # changing/unlearned operating point instead (see test_operating_points.py).
+            m2_state = client.get(f"/api/machines/{m2}").json()
+            assert m2_state["namur_code"] not in ("O", "F")
+            assert {p["operating_state"] for p in m2_state["parts"] if p["last_ts"]} <= {"transition", "unlearned"}
 
     def test_scenario_d_five_machines_independent_faults(self):
         mids = [_uid(f"p12_d{i}") for i in range(5)]
