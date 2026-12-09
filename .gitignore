@@ -42,6 +42,7 @@ backend/models/
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 
 # ── Misc ───────────────────────────────────────────────
 .DS_Store
@@ -56,3 +57,7 @@ htmlcov/
 llama.cpp/
 *.backup
 *.before_baseline_fix
+
+# Saved per-part baselines (app/ml/model_store.py)
+backend/data/models/
+*.pkl

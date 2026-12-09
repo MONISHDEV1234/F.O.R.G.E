@@ -15,7 +15,7 @@ state loss on restart is acceptable; it only delays flat-line detection).
 from __future__ import annotations
 import collections
 import logging
-import time
+import threading
 from dataclasses import dataclass, field
 
 log = logging.getLogger("forge.validation")
@@ -46,11 +46,19 @@ class ChannelWindow:
         return variance < FLATLINE_STD_THRESHOLD ** 2
 
 
+# How many recent timestamps per machine are remembered for duplicate detection
+SEEN_TS_LIMIT: int = 10_000
+
+
 @dataclass
 class ValidationState:
     last_ts: float = -1.0
     seen_ts: set = field(default_factory=set)        # For exact duplicate detection
+    seen_order: collections.deque = field(default_factory=collections.deque)  # insertion order of seen_ts
     channel_windows: dict[str, ChannelWindow] = field(default_factory=dict)
+    # Ingest runs in FastAPI's threadpool and the simulator threads, so two packets for
+    # the same machine can be validated concurrently.
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def _window(self, ch: str) -> ChannelWindow:
         if ch not in self.channel_windows:
@@ -70,6 +78,14 @@ class ValidationState:
           - is_out_of_order (but not rejected) → accept + flag
         Updates internal state only when the packet is accepted.
         """
+        with self.lock:
+            return self._check_locked(ts, channels)
+
+    def _check_locked(
+        self,
+        ts: float,
+        channels: dict[str, float],
+    ) -> tuple[bool, bool, bool, list[str]]:
         # 1. Exact duplicate
         if ts in self.seen_ts:
             return True, False, False, []
@@ -85,12 +101,10 @@ class ValidationState:
         # Update state
         self.last_ts = max(self.last_ts, ts)
         self.seen_ts.add(ts)
-        # Keep only the last 10k timestamps to avoid unbounded growth
-        if len(self.seen_ts) > 10_000:
-            # Remove the oldest quarter (simple heuristic)
-            oldest = sorted(self.seen_ts)[:2_500]
-            for t in oldest:
-                self.seen_ts.discard(t)
+        self.seen_order.append(ts)
+        # Keep only the most recent timestamps to avoid unbounded growth
+        while len(self.seen_order) > SEEN_TS_LIMIT:
+            self.seen_ts.discard(self.seen_order.popleft())
 
         # 4. Flat-line detection
         flatlined: list[str] = []
@@ -105,12 +119,21 @@ class ValidationState:
 
 # Global registry: machine_id → ValidationState
 _states: dict[str, ValidationState] = {}
+_states_lock = threading.Lock()
+
+
+def forget(machine_id: str) -> None:
+    """Drop duplicate/out-of-order/flat-line state, e.g. after a machine is deleted or re-learned."""
+    with _states_lock:
+        _states.pop(machine_id, None)
 
 
 def get_state(machine_id: str) -> ValidationState:
-    if machine_id not in _states:
-        _states[machine_id] = ValidationState()
-    return _states[machine_id]
+    state = _states.get(machine_id)
+    if state is None:
+        with _states_lock:
+            state = _states.setdefault(machine_id, ValidationState())
+    return state
 
 
 def validate_packet(

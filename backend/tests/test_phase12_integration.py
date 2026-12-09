@@ -46,7 +46,7 @@ class TestPhase12Integration:
             assert data["baseline_state"] == "active"
             assert data["namur_code"] == "N"
             row = fetchone("SELECT COUNT(*) AS cnt FROM telemetry WHERE machine_id = ?", (mid,))
-            assert row["cnt"] == 55 * 18
+            assert row["cnt"] == 55 * 19  # 18 sensor channels + load_pct (operating point)
 
     def test_scenario_b_bearing_fault_and_alert_ownership(self):
         mid = _uid("p12_b")
@@ -84,7 +84,11 @@ class TestPhase12Integration:
             assert summary.accepted_packets == 210
             assert client.get(f"/api/machines/{m0}").json()["namur_code"] == "N"
             assert client.get(f"/api/machines/{m1}").json()["namur_code"] in ("O", "F")
-            assert client.get(f"/api/machines/{m2}").json()["namur_code"] in ("M", "O", "F")
+            # m2 is healthy and only changes load. That used to raise an alarm; it is now reported as a
+            # changing/unlearned operating point instead (see test_operating_points.py).
+            m2_state = client.get(f"/api/machines/{m2}").json()
+            assert m2_state["namur_code"] not in ("O", "F")
+            assert {p["operating_state"] for p in m2_state["parts"] if p["last_ts"]} <= {"transition", "unlearned"}
 
     def test_scenario_d_five_machines_independent_faults(self):
         mids = [_uid(f"p12_d{i}") for i in range(5)]
@@ -115,7 +119,12 @@ class TestPhase12Integration:
         with TestClient(app) as client:
             summary = VirtualLabRunner([cfg], scenario_name="p12_e", seed=42, client=client, start_ts=time.time()).run(duration_s=6.5, realtime=False)
             assert summary.accepted_packets == 65
-            assert client.get(f"/api/machines/{mid}").json()["overall_risk"] >= 35.0
+            # A healthy load change used to score as an anomaly (risk >= 35). With operating-point
+            # tracking it is reported as "not learned yet" instead of raising M/O/F.
+            m = client.get(f"/api/machines/{mid}").json()
+            assert m["namur_code"] not in ("M", "O", "F")
+            states = {p["operating_state"] for p in m["parts"] if p["last_ts"]}
+            assert states and states <= {"unlearned", "transition"}  # run ends 0.5 s after the change
 
     def test_scenario_f_sensor_disconnect_and_reconnect(self):
         mid = _uid("p12_f")
@@ -129,7 +138,7 @@ class TestPhase12Integration:
             assert 53 <= summary.accepted_packets <= 56
             assert client.get(f"/api/machines/{mid}").json()["baseline_state"] == "active"
 
-    def test_scenario_g_h_machine_and_backend_restart_isolation(self):
+    def test_scenario_g_h_machine_and_backend_restart_isolation(self, monkeypatch):
         m_a, m_b = _uid("p12_ga"), _uid("p12_gb")
         for m in (m_a, m_b):
             baseline_engine.reset_machine(m)
@@ -142,9 +151,13 @@ class TestPhase12Integration:
             baseline_engine.reset_machine(m_a)
             assert client.get(f"/api/machines/{m_a}").json()["namur_code"] == "C"
             assert client.get(f"/api/machines/{m_b}").json()["baseline_state"] == "active"
-        # Scenario H: simulated backend restart resets stale active baselines
+        # Scenario H: a backend restart restores the saved baseline (app/ml/model_store.py)...
         with TestClient(app) as client2:
-            assert client2.get(f"/api/machines/{m_b}").json()["baseline_state"] == "collecting"
+            assert client2.get(f"/api/machines/{m_b}").json()["baseline_state"] == "active"
+        # ...and with persistence disabled, stale in-memory baselines are reset instead.
+        monkeypatch.setenv("FORGE_PERSIST_MODELS", "0")
+        with TestClient(app) as client3:
+            assert client3.get(f"/api/machines/{m_b}").json()["baseline_state"] == "collecting"
 
     def test_scenario_i_db_persistence_and_retention_downsampling(self):
         mid = _uid("p12_i")

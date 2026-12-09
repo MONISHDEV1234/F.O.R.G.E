@@ -112,7 +112,12 @@ class VirtualLabRunner:
         cpu0 = time.process_time()
         wall0 = time.perf_counter()
 
-        q: queue.Queue[GeneratedPacket | None] = queue.Queue(maxsize=self.queue_maxsize)
+        # One queue and one consumer per machine. A shared queue let two consumers ingest the same
+        # machine's packets concurrently, so they arrived out of order (over 1,000 per 30 five-machine
+        # runs), which a real device never does and which made multi-machine tests flaky.
+        queues: dict[str, queue.Queue[GeneratedPacket | None]] = {
+            cfg.machine_id: queue.Queue(maxsize=self.queue_maxsize) for cfg in self.configs
+        }
         lock = threading.Lock()
         hwm = 0
         generated = 0
@@ -125,7 +130,7 @@ class VirtualLabRunner:
 
         def _record_hwm() -> None:
             nonlocal hwm
-            sz = q.qsize()
+            sz = sum(qq.qsize() for qq in queues.values())
             if sz > hwm:
                 hwm = sz
 
@@ -143,7 +148,7 @@ class VirtualLabRunner:
                     with lock:
                         generated += 1
                     # Explicit blocking backpressure: never silently drop packets
-                    q.put(pkt, block=True)
+                    queues[cfg.machine_id].put(pkt, block=True)
                     with lock:
                         _record_hwm()
                 if realtime:
@@ -151,7 +156,7 @@ class VirtualLabRunner:
                     if rem > 0:
                         time.sleep(rem)
 
-        def consumer() -> None:
+        def consumer(q: queue.Queue) -> None:
             nonlocal submitted, accepted, rejected, tx_errors
             while True:
                 pkt = q.get(block=True)
@@ -179,8 +184,7 @@ class VirtualLabRunner:
                 finally:
                     q.task_done()
 
-        n_workers = max(1, len(self.configs))
-        c_threads = [threading.Thread(target=consumer, daemon=True) for _ in range(n_workers)]
+        c_threads = [threading.Thread(target=consumer, args=(qq,), daemon=True) for qq in queues.values()]
         for ct in c_threads:
             ct.start()
 
@@ -190,13 +194,14 @@ class VirtualLabRunner:
                 f.result()
 
         gen_s = max(0.0, time.perf_counter() - wall0)
-        q_depth_after_gen = q.qsize()
+        q_depth_after_gen = sum(qq.qsize() for qq in queues.values())
         drain_t0 = time.perf_counter()
-        for _ in c_threads:
-            q.put(None, block=True)
-        q.join()
+        for qq in queues.values():
+            qq.put(None, block=True)
+        for qq in queues.values():
+            qq.join()
         drain_s = max(0.0, time.perf_counter() - drain_t0)
-        final_q_depth = q.qsize()
+        final_q_depth = sum(qq.qsize() for qq in queues.values())
         for ct in c_threads:
             ct.join(timeout=2.0)
 

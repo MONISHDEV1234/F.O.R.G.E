@@ -30,6 +30,7 @@ DEFAULT_PROFILE = {
     "spindle_vib_rms":   {"base": 0.30, "noise": 0.02},
     "spindle_vib_crest": {"base": 2.80, "noise": 0.10},
     "rpm":               {"base": 3200, "noise": 20.0},
+    "load_pct":          {"base": 40.0, "noise": 0.5},   # commanded spindle load (operating point)
     "motor_current":     {"base": 11.5, "noise": 0.3},
     "motor_temp":        {"base": 62.0, "noise": 0.5},
     "motor_vib_rms":     {"base": 0.25, "noise": 0.02},
@@ -151,10 +152,17 @@ class MachineSimulator:
 
 # ── Connector ──────────────────────────────────────────────────────────────────
 
+def _varied_profile(seed: int, spread: float) -> dict:
+    """A machine's own operating point. Seeded so it is the same after every restart;
+    otherwise a saved baseline would no longer match the machine it was learned on."""
+    rng = random.Random(seed)
+    return {k: {**v, "base": v["base"] * rng.uniform(1 - spread, 1 + spread)} for k, v in DEFAULT_PROFILE.items()}
+
+
 MACHINES: dict[str, dict] = {
     "cnc_mill_01": DEFAULT_PROFILE,
-    "cnc_mill_02": {k: {**v, "base": v["base"] * random.uniform(0.92, 1.08)} for k, v in DEFAULT_PROFILE.items()},
-    "cnc_mill_03": {k: {**v, "base": v["base"] * random.uniform(0.90, 1.10)} for k, v in DEFAULT_PROFILE.items()},
+    "cnc_mill_02": _varied_profile(seed=2, spread=0.08),
+    "cnc_mill_03": _varied_profile(seed=3, spread=0.10),
 }
 
 
@@ -178,6 +186,14 @@ class SimulatorConnector(BaseConnector):
     @property
     def name(self) -> str:
         return "simulator"
+
+    @property
+    def running(self) -> bool:
+        return any(t.is_alive() for t in self._threads) and not self._stop_event.is_set()
+
+    def feeds(self, machine_id: str) -> bool:
+        """True if the running simulator is generating data for this machine."""
+        return self.running and machine_id in self._simulators
 
     def set_fault(self, machine_id: str, mode: str) -> None:
         if machine_id in self._simulators:

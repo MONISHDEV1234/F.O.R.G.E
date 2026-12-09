@@ -28,6 +28,8 @@ CHANNEL_RANGES: dict[str, tuple[float, float]] = {
     "spindle_vib_crest": (0.0, 50.0),
     # RPM
     "rpm": (0.0, 30_000.0),
+    # Commanded/programmed spindle load (%), an operating-point channel
+    "load_pct": (0.0, 200.0),
     # Current (A)
     "motor_current": (0.0, 500.0),
     # Temperatures (°C)
@@ -58,6 +60,9 @@ class IngestPacket(BaseModel):
     device_id:  Annotated[str, Field(min_length=1, max_length=64)]
     ts:         Annotated[float, Field(gt=0, description="Unix epoch seconds (sensor clock)")]
     channels:   Annotated[dict[str, float], Field(min_length=1, max_length=64)]
+    # Optional: used only when this packet auto-registers a new machine
+    # (must match a config/machines/<type>.json file). Defaults to cnc_mill.
+    machine_type: Annotated[str | None, Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9_]+$")] = None
 
     @model_validator(mode="after")
     def _validate_channels(self) -> "IngestPacket":

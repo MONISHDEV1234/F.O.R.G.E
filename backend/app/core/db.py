@@ -99,6 +99,20 @@ CREATE TABLE IF NOT EXISTS alerts (
     explain_src TEXT    -- 'template' | 'local_llm' | 'gemini'
 );
 
+CREATE TABLE IF NOT EXISTS risk_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    machine_id  TEXT NOT NULL,
+    part_id     TEXT NOT NULL,
+    ts          REAL NOT NULL,
+    risk        REAL NOT NULL,
+    namur       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_risk_hist_machine_ts ON risk_history(machine_id, ts);
+CREATE INDEX IF NOT EXISTS idx_risk_hist_ts ON risk_history(ts);
+CREATE INDEX IF NOT EXISTS idx_tel1s_machine_channel_ts ON telemetry_1s(machine_id, channel, bucket_ts);
+CREATE INDEX IF NOT EXISTS idx_tel1s_bucket_ts ON telemetry_1s(bucket_ts);
+CREATE INDEX IF NOT EXISTS idx_alerts_machine_ts ON alerts(machine_id, ts DESC);
+
 CREATE TABLE IF NOT EXISTS maintenance_log (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     alert_id     INTEGER REFERENCES alerts(id),
@@ -139,8 +153,46 @@ CREATE TABLE IF NOT EXISTS machine_registry (
 """
 
 
+def _add_missing_columns(conn: sqlite3.Connection, table: str, columns: tuple[tuple[str, str], ...]) -> None:
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    for col_name, col_type in columns:
+        if col_name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}")
+
+
 def _migrate_schema(conn: sqlite3.Connection) -> None:
     """Idempotent migrations for existing SQLite databases."""
+    # Alert episodes + lifecycle (open -> acknowledged -> resolved)
+    had_status = "status" in {row["name"] for row in conn.execute("PRAGMA table_info(alerts)").fetchall()}
+    _add_missing_columns(conn, "alerts", (
+        ("status", "TEXT NOT NULL DEFAULT 'open'"),
+        ("last_ts", "REAL"),
+        ("peak_risk", "REAL"),
+        ("occurrences", "INTEGER NOT NULL DEFAULT 1"),
+        ("acked_by", "TEXT"),
+        ("acked_at", "REAL"),
+        ("resolved_by", "TEXT"),
+        ("resolved_at", "REAL"),
+        ("resolution_note", "TEXT"),
+    ))
+    if not had_status:
+        # Alerts written before lifecycle tracking were one row per 60 s re-alarm and were never
+        # closed; importing them as "open" would bury the first real open alert under hundreds.
+        conn.execute(
+            "UPDATE alerts SET status = 'resolved', resolved_by = 'system', "
+            "resolution_note = 'Recorded before alert lifecycle tracking' WHERE status = 'open'"
+        )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_part_status ON alerts(machine_id, part_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
+    # Maintenance work orders
+    _add_missing_columns(conn, "maintenance_log", (
+        ("title", "TEXT"),
+        ("priority", "TEXT NOT NULL DEFAULT 'normal'"),
+        ("created_by", "TEXT"),
+        ("completed_by", "TEXT"),
+        ("completed_at", "REAL"),
+        ("updated_at", "REAL"),
+    ))
     # 1. Add sufficient-statistics columns to telemetry_1s without fabricating legacy counts
     tel1s_cols = {row["name"] for row in conn.execute("PRAGMA table_info(telemetry_1s)").fetchall()}
     for col_name, col_type in (

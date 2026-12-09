@@ -3,6 +3,7 @@ app/main.py — FastAPI application factory for F.O.R.G.E. v4.0
 Updated Phase 1: adds ingest router, device keys, simulator, retention service.
 """
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 import json as _stdlib_json
@@ -15,13 +16,14 @@ from starlette.responses import Response
 
 from app.core.config import settings
 from app.core.db import init_db, execute, fetchone
-from app.core.security import auth_guard, hash_password, validate_jwt_secret_strength
+from app.core.security import auth_guard, engineer_guard, hash_password, validate_jwt_secret_strength
 from app.ingest.device_keys import load_env_keys
-from app.api import health, auth, machines, parts, alerts, history, stream, admin
+from app.api import health, auth, machines, metrics, parts, alerts, history, maintenance, stream, admin
 from app.ingest import router as ingest_router
+from app.web import mount_web_ui
 
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=getattr(logging, os.getenv("FORGE_LOG_LEVEL", "INFO").strip().upper(), logging.INFO),
     format="%(asctime)s.%(msecs)03d %(levelname)-8s [%(name)s] %(message)s",
     datefmt="%H:%M:%S",
 )
@@ -29,7 +31,6 @@ log = logging.getLogger("forge")
 
 
 def _seed_users() -> None:
-    import os
     if os.getenv("FORGE_DEV_DEMO_MODE", "0").strip() != "1":
         log.info("Demo user seeding skipped (FORGE_DEV_DEMO_MODE != 1).")
         return
@@ -69,14 +70,23 @@ async def lifespan(app: FastAPI):
     # 3. Device keys
     load_env_keys()
 
-    # 4. Retention service
-    from app.services import retention_service
+    # 4. Retention service + risk-history writer
+    from app.services import history_service, retention_service
     retention_service.start()
+    history_service.start()
 
-    # 5. Simulator connector
+    # 5. Simulator connector (disable with FORGE_SIMULATOR=0 when real edge nodes feed /api/ingest)
     from app.connectors.simulator import get_simulator
     sim = get_simulator()
-    sim.start()
+    sim_enabled = os.getenv("FORGE_SIMULATOR", "1").strip() != "0"
+    if sim_enabled:
+        sim.start()
+    else:
+        log.info("Built-in simulator disabled (FORGE_SIMULATOR=0).")
+
+    # 6. MQTT connector (only when FORGE_MQTT_URL is set)
+    from app.connectors import mqtt_source
+    mqtt_source.start_from_env()
 
     log.info(
         "Startup complete. Backend on %s:%s (db=%s, warmup=%d, retention=%dh, device_keys=%d)",
@@ -90,8 +100,11 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
-    sim.stop()
+    if sim_enabled:
+        sim.stop()
+    mqtt_source.stop()
     retention_service.stop()
+    history_service.stop()
     log.info("Shutting down.")
 
 
@@ -103,7 +116,6 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    import os
     raw_origins = os.getenv("FORGE_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     cors_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
     app.add_middleware(
@@ -116,14 +128,17 @@ def create_app() -> FastAPI:
 
     _auth = [Depends(auth_guard)]
     app.include_router(health.router,            prefix="")
+    app.include_router(metrics.router,           prefix="", dependencies=[Depends(auth_guard)])
     app.include_router(ingest_router.router,     prefix="")
     app.include_router(auth.router,              prefix="/api/auth",     tags=["auth"])
     app.include_router(machines.router,          prefix="/api/machines", tags=["machines"], dependencies=_auth)
     app.include_router(parts.router,             prefix="/api/parts",    tags=["parts"],    dependencies=_auth)
     app.include_router(alerts.router,            prefix="/api/alerts",   tags=["alerts"],   dependencies=_auth)
     app.include_router(history.router,           prefix="/api/history",  tags=["history"],  dependencies=_auth)
+    app.include_router(maintenance.router,       prefix="/api/maintenance", tags=["maintenance"], dependencies=_auth)
+    # Stream router guards each route itself (SSE accepts ?access_token=, controls need engineer).
     app.include_router(stream.router,            prefix="/api/stream",   tags=["stream"])
-    app.include_router(admin.router,             prefix="/api/admin",    tags=["admin"],    dependencies=_auth)
+    app.include_router(admin.router,             prefix="/api/admin",    tags=["admin"],    dependencies=[Depends(engineer_guard)])
 
     @app.exception_handler(RequestValidationError)
     async def _validation_handler(req: Request, exc: RequestValidationError) -> Response:
@@ -152,6 +167,10 @@ def create_app() -> FastAPI:
         except Exception:
             safe = [{"msg": "Validation error"}]
         return JSONResponse(status_code=422, content={"detail": safe})
+
+    static_dir = os.getenv("FORGE_STATIC_DIR", "").strip()
+    if static_dir:
+        mount_web_ui(app, static_dir)
 
     return app
 

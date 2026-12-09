@@ -1,0 +1,29 @@
+services:
+  forge:
+    build: .
+    ports:
+      # Local only. To expose it on a network, enable auth and set real keys first.
+      - "127.0.0.1:${FORGE_PORT:-8000}:8000"
+    environment:
+      FORGE_SIMULATOR: "${FORGE_SIMULATOR:-1}"
+      FORGE_REQUIRE_AUTH: "${FORGE_REQUIRE_AUTH:-0}"
+      SECRET_KEY: "${SECRET_KEY:-change-me-32-chars-or-more}"
+      DEVICE_KEYS: "${DEVICE_KEYS:-devkey-sim-001:simulator}"
+      FORGE_ALERT_WEBHOOK_URL: "${FORGE_ALERT_WEBHOOK_URL:-}"
+      FORGE_MQTT_URL: "${FORGE_MQTT_URL:-}"
+      FORGE_MQTT_TOPIC: "${FORGE_MQTT_TOPIC:-forge/+/telemetry}"
+    volumes:
+      - forge-data:/app/backend/data
+    restart: unless-stopped
+
+  # Optional local broker: FORGE_MQTT_URL=mqtt://mqtt:1883 docker compose --profile mqtt up
+  # Anonymous and localhost-only, for trying things out. Use an authenticated broker in production.
+  mqtt:
+    image: eclipse-mosquitto:2
+    command: mosquitto -c /mosquitto-no-auth.conf
+    ports:
+      - "127.0.0.1:1883:1883"
+    profiles: ["mqtt"]
+
+volumes:
+  forge-data:

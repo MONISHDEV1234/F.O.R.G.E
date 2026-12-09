@@ -1,10 +1,78 @@
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { apiUrl, fetchHealth } from './api/client'
+import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth } from './api/client'
 import { FleetPage } from './pages/FleetPage'
-import { HistoryPage } from './pages/HistoryPage'
-import { MachineTwinPage } from './pages/MachineTwinPage'
+import { LoginPage } from './pages/LoginPage'
+import { useAuthStore } from './store/useAuthStore'
 import { useForgeStore } from './store/useForgeStore'
+
+// Three.js and recharts are large; load them only when a page that needs them opens.
+const MachineTwinPage = lazy(() => import('./pages/MachineTwinPage').then((m) => ({ default: m.MachineTwinPage })))
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })))
+const AlertsPage = lazy(() => import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })))
+const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })))
+
+/** Count of unresolved alert episodes for the nav badge. */
+function AlertsBadge() {
+  const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
+  const { data } = useQuery({ queryKey: ['alert-summary'], queryFn: fetchAlertSummary, refetchInterval: 5_000, enabled: !offlineSimMode })
+  if (!data?.open) return null
+  return (
+    <span data-testid="alerts-badge" aria-label={`${data.open} open alerts`} className="ml-1.5 rounded-full bg-orange-500/90 px-1.5 py-px font-mono text-[10px] font-bold text-slate-950">
+      {data.open > 99 ? '99+' : data.open}
+    </span>
+  )
+}
+
+function PageFallback() {
+  return <div className="text-sm text-slate-400">Loading…</div>
+}
+
+function UserMenu() {
+  const username = useAuthStore((s) => s.username)
+  const role = useAuthStore((s) => s.role)
+  const authRequired = useAuthStore((s) => s.authRequired)
+  const logout = useAuthStore((s) => s.logout)
+  if (!authRequired || !username) return null
+  return (
+    <div data-testid="user-menu" className="flex items-center gap-2 text-xs text-slate-300">
+      <span className="font-mono">{username}</span>
+      <span className="rounded border border-sky-800/70 bg-sky-500/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-sky-300">
+        {role}
+      </span>
+      <button
+        type="button"
+        onClick={logout}
+        className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-red-400 hover:text-red-200"
+      >
+        Sign out
+      </button>
+    </div>
+  )
+}
+
+/** Ask the backend whether login is required and keep the answer in the auth store. */
+function useAuthGate(): { ready: boolean; mustLogin: boolean } {
+  const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
+  const token = useAuthStore((s) => s.token)
+  const setAuthRequired = useAuthStore((s) => s.setAuthRequired)
+  const { data, isError } = useQuery({
+    queryKey: ['auth-config'],
+    queryFn: fetchAuthConfig,
+    enabled: !offlineSimMode,
+    retry: 1,
+    staleTime: 60_000,
+  })
+  useEffect(() => {
+    if (data) setAuthRequired(data.auth_required)
+  }, [data, setAuthRequired])
+  if (offlineSimMode) return { ready: true, mustLogin: false }
+  // If the backend is unreachable, render the app so the health banner can say so.
+  if (isError) return { ready: true, mustLogin: false }
+  if (!data) return { ready: false, mustLogin: false }
+  return { ready: true, mustLogin: data.auth_required && !token }
+}
 
 function HealthBanner() {
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
@@ -61,6 +129,7 @@ function HealthBanner() {
 export default function App() {
   const selectedMachineId = useForgeStore((s) => s.selectedMachineId)
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
+  const { ready, mustLogin } = useAuthGate()
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `rounded border px-2.5 py-1 text-xs font-semibold tracking-wide transition ${
@@ -93,22 +162,42 @@ export default function App() {
               <NavLink to={`/machines/${encodeURIComponent(selectedMachineId)}`} className={linkClass}>
                 3D Twin
               </NavLink>
+              <NavLink to="/alerts" className={linkClass}>
+                Alerts
+                {!mustLogin && <AlertsBadge />}
+              </NavLink>
+              <NavLink to="/maintenance" className={linkClass}>
+                Maintenance
+              </NavLink>
               <NavLink to="/history" className={linkClass}>
                 History
               </NavLink>
             </nav>
           </div>
-          <HealthBanner />
+          <div className="flex flex-wrap items-center gap-4">
+            <HealthBanner />
+            <UserMenu />
+          </div>
         </header>
 
         <main className="flex-1 px-4 py-2.5">
+          {!ready ? (
+            <div className="text-sm text-slate-400">Connecting…</div>
+          ) : mustLogin ? (
+            <LoginPage />
+          ) : (
+          <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<Navigate to="/fleet" replace />} />
             <Route path="/fleet" element={<FleetPage />} />
             <Route path="/machines/:id" element={<MachineTwinPage />} />
             <Route path="/history" element={<HistoryPage />} />
+            <Route path="/alerts" element={<AlertsPage />} />
+            <Route path="/maintenance" element={<MaintenancePage />} />
             <Route path="*" element={<Navigate to="/fleet" replace />} />
           </Routes>
+          </Suspense>
+          )}
         </main>
       </div>
     </BrowserRouter>

@@ -98,7 +98,14 @@ export interface PartHealth {
   replay_meta?: ReplayMeta | null
   last_ts: number
   last_dt: number | null
+  /** null when the machine type has no operating channels */
+  operating_state?: OperatingState | null
+  operating_baselines?: Array<Record<string, [number, number]>>
+  pending_windows?: number
+  pending_needed?: number
 }
+
+export type OperatingState = 'learned' | 'unlearned' | 'transition'
 
 export interface MachineSummary {
   machine_id: string
@@ -112,6 +119,9 @@ export interface MachineSummary {
   namur_label: string
   baseline_coverage?: BaselineCoverage
   parts: PartHealth[]
+  operating_point?: Record<string, number> | null
+  operating_unlearned_parts?: string[]
+  auto_learn_operating_points?: boolean
 }
 
 export interface AlertRecord {
@@ -124,4 +134,88 @@ export interface AlertRecord {
   top_sensor: string | null
   explanation: string | null
   explain_src: string | null
+  status?: AlertStatus
+  last_ts?: number | null
+  peak_risk?: number | null
+  occurrences?: number
+  acked_by?: string | null
+  acked_at?: number | null
+  resolved_by?: string | null
+  resolved_at?: number | null
+  resolution_note?: string | null
+}
+
+export type AlertStatus = 'open' | 'acknowledged' | 'resolved'
+
+export interface AlertSummary {
+  open: number
+  acknowledged: number
+  unresolved: number
+  by_state: Partial<Record<NamurCode, number>>
+  by_machine: Record<string, { open: number; acknowledged: number; worst: NamurCode }>
+}
+
+export type WorkOrderStatus = 'pending' | 'approved' | 'done' | 'rejected'
+export type WorkOrderPriority = 'low' | 'normal' | 'high' | 'urgent'
+
+export interface WorkOrder {
+  id: number
+  alert_id: number | null
+  machine_id: string
+  part_id: string
+  title: string | null
+  suggested: string | null
+  notes: string | null
+  priority: WorkOrderPriority
+  status: WorkOrderStatus
+  created_at: number
+  created_by: string | null
+  approved_by: string | null
+  approved_at: number | null
+  completed_by: string | null
+  completed_at: number | null
+  updated_at: number | null
+}
+
+export interface AlertPage {
+  alerts: AlertRecord[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface RiskPoint {
+  ts: number
+  risk: number
+  risk_max: number
+  namur: NamurCode
+}
+
+export interface RiskHistory {
+  machine_id: string
+  from: number
+  to: number
+  bucket_s: number
+  series: Record<string, RiskPoint[]>
+}
+
+export interface TelemetryPoint {
+  ts: number
+  mean: number
+  min: number
+  max: number
+}
+
+export interface TelemetryHistory {
+  machine_id: string
+  channel: string
+  from: number
+  to: number
+  bucket_s: number
+  points: TelemetryPoint[]
+}
+
+export interface ChannelInfo {
+  channel: string
+  part_id: string
 }

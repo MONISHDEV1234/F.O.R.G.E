@@ -23,6 +23,9 @@ from app.ingest.device_keys import get_device_key
 from app.ingest.validation import validate_packet
 from app.services.health_service import get_machine_state, record_ingest
 from app.core.db import execute, get_conn
+from app.ml.registry import available_machine_types
+from app.core.security import auth_guard
+from app.services import metrics
 
 log = logging.getLogger("forge.ingest")
 router = APIRouter()
@@ -87,18 +90,25 @@ def ingest(
     )
 
     if is_dup:
+        metrics.count_ingest("duplicate")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Duplicate timestamp {packet.ts} for machine {packet.machine_id}",
         )
     if is_hard_ooo:
+        metrics.count_ingest("out_of_order")
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Timestamp {packet.ts} is too far out of order for machine {packet.machine_id}",
         )
 
     # ── Auto-register machine + load part map ─────────────────────────────────
-    machine_state = get_machine_state(packet.machine_id)
+    if packet.machine_type is not None and packet.machine_type not in available_machine_types():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unknown machine_type '{packet.machine_type}'. Known: {available_machine_types()}",
+        )
+    machine_state = get_machine_state(packet.machine_id, packet.machine_type or "cnc_mill")
     if machine_state["machine_id"] not in _part_cache_machines:
         load_part_cache(packet.machine_id, machine_state.get("machine_type", "cnc_mill"))
         _part_cache_machines.add(packet.machine_id)
@@ -120,8 +130,9 @@ def ingest(
     updated_state = record_ingest(packet.machine_id, ts=packet.ts, channels=packet.channels)
 
     elapsed_ms = (time.monotonic() - t0) * 1000
+    metrics.count_ingest("accepted", elapsed_ms / 1000)
     if elapsed_ms > 20:
-        log.warning("Slow ingest: %.1f ms for %s", elapsed_ms, packet.machine_id)
+        _warn_slow_ingest(packet.machine_id, elapsed_ms)
 
     if flatlined:
         log.warning("Sensor fault (flat-line) on %s: %s", packet.machine_id, flatlined)
@@ -144,10 +155,43 @@ def ingest(
 _part_cache_machines: set[str] = set()
 
 
+def forget_machine(machine_id: str) -> None:
+    """Drop the cached channel->part map so a re-registered machine reloads its config."""
+    _part_cache_machines.discard(machine_id)
+    for key in [k for k in _part_cache if k[0] == machine_id]:
+        del _part_cache[key]
+
+# Slow-ingest warnings are rate-limited per machine: under load they used to fire on
+# almost every packet (20k+ lines in 10 minutes) and the logging itself added latency.
+SLOW_INGEST_LOG_INTERVAL_S = 30.0
+_slow_ingest: dict[str, tuple[float, int, float]] = {}  # machine -> (last_log_monotonic, suppressed, worst_ms)
+
+
+def _warn_slow_ingest(machine_id: str, elapsed_ms: float) -> None:
+    now = time.monotonic()
+    last, suppressed, worst = _slow_ingest.get(machine_id, (0.0, 0, 0.0))
+    worst = max(worst, elapsed_ms)
+    if now - last < SLOW_INGEST_LOG_INTERVAL_S:
+        _slow_ingest[machine_id] = (last, suppressed + 1, worst)
+        return
+    if suppressed:
+        log.warning(
+            "Slow ingest for %s: %.1f ms (%d more slow packets in the last %.0fs, worst %.1f ms)",
+            machine_id, elapsed_ms, suppressed, SLOW_INGEST_LOG_INTERVAL_S, worst,
+        )
+    else:
+        log.warning("Slow ingest: %.1f ms for %s", elapsed_ms, machine_id)
+    _slow_ingest[machine_id] = (now, 0, 0.0)
+
+
 @router.get(
     "/api/ingest/status",
     summary="Summary of all registered machines and their baseline state",
+    dependencies=[Depends(auth_guard)],
 )
 def ingest_status():
+    from app.connectors.mqtt_source import get_mqtt
     from app.services.health_service import list_machines
-    return {"machines": list_machines()}
+
+    mqtt = get_mqtt()
+    return {"machines": list_machines(), "mqtt": mqtt.status() if mqtt else {"enabled": False}}

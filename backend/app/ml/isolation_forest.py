@@ -109,12 +109,56 @@ class PartIsolationForest:
         )
         self._fast_denom = float(len(m.estimators_) * _average_path_length([m._max_samples])[0])
         self._fast_offset = float(m.offset_)
+        self._init_packed_trees()
+
+    def _init_packed_trees(self) -> None:
+        """
+        Pack every tree into padded (n_trees, max_nodes) arrays so one sample can be
+        routed through all trees at once with a handful of numpy ops per depth level,
+        instead of one Python-level tree.apply() call per tree (~1 ms per part per packet).
+        """
+        trees = self._fast_trees
+        if not trees:
+            self._packed = None
+            return
+        n_trees = len(trees)
+        max_nodes = max(t.node_count for t in trees)
+        left = np.full((n_trees, max_nodes), -1, dtype=np.int64)
+        right = np.full((n_trees, max_nodes), -1, dtype=np.int64)
+        feat = np.zeros((n_trees, max_nodes), dtype=np.int64)
+        thr = np.zeros((n_trees, max_nodes), dtype=np.float64)
+        depth = np.zeros((n_trees, max_nodes), dtype=np.float64)
+        for i, (tr, ld, f) in enumerate(zip(trees, self._fast_leaf_depths, self._fast_feats)):
+            n = tr.node_count
+            left[i, :n] = tr.children_left
+            right[i, :n] = tr.children_right
+            local = np.where(tr.feature >= 0, tr.feature, 0)
+            feat[i, :n] = np.asarray(f)[local]  # map per-tree feature subset to global column
+            thr[i, :n] = tr.threshold
+            depth[i, :n] = ld
+        self._packed = (left, right, feat, thr, depth, int(max(t.max_depth for t in trees)))
 
     def _decision_function_fast(self, X_scaled: np.ndarray) -> np.ndarray:
         """Exact equivalent of IsolationForest.decision_function without joblib dispatch overhead."""
         if not self._fast_trees:
             return self.model.decision_function(X_scaled)
         X32 = np.ascontiguousarray(X_scaled, dtype=np.float32)
+        packed = getattr(self, "_packed", None)
+        if X32.shape[0] == 1 and packed is not None:
+            left, right, feat, thr, leaf_depth, max_depth = packed
+            x = X32[0].astype(np.float64)  # sklearn compares float32 inputs against float64 thresholds
+            rows = np.arange(left.shape[0])
+            node = np.zeros(left.shape[0], dtype=np.int64)
+            for _ in range(max_depth):
+                is_split = left[rows, node] != -1
+                if not is_split.any():
+                    break
+                go_left = x[feat[rows, node]] <= thr[rows, node]
+                nxt = np.where(go_left, left[rows, node], right[rows, node])
+                node = np.where(is_split, nxt, node)
+            depths = float(leaf_depth[rows, node].sum())
+            score = -(2.0 ** (-depths / self._fast_denom)) if self._fast_denom != 0 else -1.0
+            return np.array([score - self._fast_offset], dtype=np.float64)
         if X32.shape[0] == 1:
             if self._fast_all_feats:
                 depths = sum(float(ld[tr.apply(X32)[0]]) for tr, ld in zip(self._fast_trees, self._fast_leaf_depths))

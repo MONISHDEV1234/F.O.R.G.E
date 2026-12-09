@@ -22,6 +22,9 @@ scipy>=1.12.0
 scikit-learn>=1.4.0
 pandas>=2.0.0
 
+# MQTT ingest (used only when FORGE_MQTT_URL is set)
+paho-mqtt>=2.1
+
 # Optional cloud LLM fallback
 google-genai>=0.1.0
 

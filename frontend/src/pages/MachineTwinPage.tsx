@@ -16,6 +16,7 @@ import {
   clearSimulatorOverrides,
   fetchMachine,
   fetchReplayFiles,
+  fetchRiskHistory,
   fetchScenarios,
   inferDataSource,
   setSimulatorOverrides,
@@ -25,12 +26,16 @@ import {
 } from '../api/client'
 import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
 import { DataSourceBadge } from '../components/DataSourceBadge'
+import { MachineAdminPanel } from '../components/MachineAdminPanel'
 import { MachineTwin3D } from '../components/MachineTwin3D'
+import { OperatingPointBanner } from '../components/OperatingPointBanner'
 import { NamurBadge } from '../components/NamurBadge'
 import { useMachineStream } from '../hooks/useMachineStream'
 import { useForgeStore } from '../store/useForgeStore'
+import { useHasRole } from '../store/useAuthStore'
 import { getScenarioBadge } from '../config/scenarioSources'
-import type { DataSourceKind, NamurCode, PartHealth } from '../types/forge'
+import type { DataSourceKind } from '../types/forge'
+import { buildStatusHeadline, sortPartsWorstFirst } from '../utils/headline'
 import { buildOfflineSnapshot, OFFLINE_SCENARIOS } from '../utils/offlineSim'
 
 interface RiskSample {
@@ -38,13 +43,8 @@ interface RiskSample {
   risk: number
 }
 
-const NAMUR_SEVERITY: Record<NamurCode, number> = {
-  F: 4,
-  O: 3,
-  M: 2,
-  C: 1,
-  N: 0,
-}
+const TREND_POINTS = 160
+
 
 const DEMO_STEPS: Array<{ preset: 'healthy' | 'inner' | 'outer' | 'ball'; caption: string }> = [
   {
@@ -69,31 +69,14 @@ const DEMO_STEPS: Array<{ preset: 'healthy' | 'inner' | 'outer' | 'ball'; captio
   },
 ]
 
-function sortPartsWorstFirst(parts: PartHealth[]): PartHealth[] {
-  return [...parts].sort((a, b) => {
-    const sevDiff = (NAMUR_SEVERITY[b.namur_code] ?? 0) - (NAMUR_SEVERITY[a.namur_code] ?? 0)
-    if (sevDiff !== 0) return sevDiff
-    return b.risk_ema - a.risk_ema
-  })
+function ChartEmpty({ text }: { text: string }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded border border-dashed border-slate-800 bg-[#070b14]/80 px-3 text-center text-[10px] text-slate-500">
+      {text}
+    </div>
+  )
 }
 
-function buildStatusHeadline(parts: PartHealth[], baselineState: string): string {
-  if (baselineState === 'collecting') {
-    return 'Collecting healthy baseline windows across all components…'
-  }
-  const ranked = sortPartsWorstFirst(parts)
-  const worst = ranked[0]
-  if (!worst || worst.namur_code === 'N' || worst.namur_code === 'C') {
-    return 'All components normal.'
-  }
-  const attr = worst.attribution
-  if (attr) {
-    const absZ = Math.abs(attr.top_z).toFixed(1)
-    const dir = attr.top_z >= 0 ? 'above' : 'below'
-    return `${worst.label}: ${worst.namur_label}. ${attr.top_sensor} ${absZ}σ ${dir} baseline.`
-  }
-  return `${worst.label}: ${worst.namur_label} (Risk Index ${worst.risk_ema.toFixed(0)}/100).`
-}
 
 export function MachineTwinPage() {
   const { id } = useParams<{ id: string }>()
@@ -105,6 +88,9 @@ export function MachineTwinPage() {
   const setAutoFocus = useForgeStore((s) => s.setAutoFocus)
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
   const setOfflineSimMode = useForgeStore((s) => s.setOfflineSimMode)
+  // Scenario injection and simulator overrides need the engineer role when auth is on.
+  const canControl = useHasRole('engineer') || offlineSimMode
+  const controlTitle = canControl ? undefined : 'Requires the engineer role'
 
   const [autoFocusPaused, setAutoFocusPaused] = useState(false)
   const [history, setHistory] = useState<RiskSample[]>([])
@@ -121,6 +107,7 @@ export function MachineTwinPage() {
   const [selectedFile, setSelectedFile] = useState('')
   const [howItWorksOpen, setHowItWorksOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
 
   const [manualSliders, setManualSliders] = useState<Record<string, number>>({
     spindle_vib_rms: 0.3,
@@ -130,6 +117,7 @@ export function MachineTwinPage() {
     coolant_flow: 12.5,
     cabinet_temp: 38.0,
     power_draw: 7.2,
+    load_pct: 40,
   })
 
   useEffect(() => {
@@ -183,6 +171,13 @@ export function MachineTwinPage() {
   )
 
   const machine = offlineSimMode ? offlineMachine : (streamMachine ?? polledMachine)
+
+  // Reflect the scenario the backend is actually running (e.g. after a page reload or a
+  // change made from another browser), unless the demo sequencer is driving it locally.
+  const backendScenario = offlineSimMode ? undefined : (machine?.active_scenario ?? scenarioInfo?.active_scenario)
+  useEffect(() => {
+    if (backendScenario && !demoRunning) setSelectedScenario(backendScenario)
+  }, [backendScenario, demoRunning])
   const scenarios = offlineSimMode
     ? OFFLINE_SCENARIOS
     : (scenarioInfo?.scenarios ?? OFFLINE_SCENARIOS)
@@ -216,13 +211,39 @@ export function MachineTwinPage() {
     activePart
   const replayMeta = replayPart?.replay_meta ?? null
 
+  // Switching part used to keep plotting the previous part's samples. Start a fresh trend
+  // per part and seed it with the last 10 minutes the backend has recorded.
+  const activePartId = activePart?.part_id
+  useEffect(() => {
+    setHistory([])
+    if (!activePartId || offlineSimMode) return
+    let cancelled = false
+    fetchRiskHistory(machineId, 10, activePartId, 120)
+      .then((h) => {
+        if (cancelled) return
+        const seeded = (h.series[activePartId] ?? []).map((pt) => ({
+          t: new Date(pt.ts * 1000).toLocaleTimeString([], { hour12: false }),
+          risk: pt.risk,
+        }))
+        setHistory((prev) => [...seeded, ...prev].slice(-TREND_POINTS))
+      })
+      .catch(() => {
+        // history is optional; the live stream still fills the chart
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [machineId, activePartId, offlineSimMode])
+
   useEffect(() => {
     if (!activePart) return
     setHistory((prev) => {
       const label = new Date().toLocaleTimeString([], { hour12: false })
       const next = [...prev, { t: label, risk: Number(activePart.risk_ema.toFixed(1)) }]
-      return next.slice(-40)
+      return next.slice(-TREND_POINTS)
     })
+    // Append one sample per new reading, not per re-render of the same snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePart?.part_id, activePart?.last_ts, activePart?.risk_ema])
 
   const runScenario = async (scenarioId: string) => {
@@ -308,11 +329,14 @@ export function MachineTwinPage() {
   }
 
   const activeScenarioDef = scenarios.find((s) => s.id === selectedScenario)
-  const scenarioSourceLabel = getScenarioBadge(
-    selectedScenario,
-    offlineSimMode,
-    activeScenarioDef?.data_source,
-  )
+  // Badge follows what is live: "healthy" only replays recorded data once a replay is running.
+  const liveReplayPart = machine.parts.find((p) => p.replay_meta?.active)
+  const liveSource = liveReplayPart
+    ? liveReplayPart.data_source_label ?? liveReplayPart.data_source
+    : selectedScenario === 'healthy'
+      ? 'simulated'
+      : activeScenarioDef?.data_source
+  const scenarioSourceLabel = getScenarioBadge(selectedScenario, offlineSimMode, liveSource)
 
   const machineDataSource: DataSourceKind = offlineSimMode
     ? 'simulated'
@@ -375,7 +399,7 @@ export function MachineTwinPage() {
               <button type="button" onClick={() => setAdvancedOpen(false)} className="text-xs text-slate-400">Close</button>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
             {[
               { key: 'spindle_vib_rms', label: 'Spindle Vib', min: 0.1, max: 2.5, step: 0.05 },
               { key: 'motor_temp', label: 'Motor °C', min: 40, max: 130, step: 1 },
@@ -384,6 +408,7 @@ export function MachineTwinPage() {
               { key: 'coolant_flow', label: 'Cool L/m', min: 0.5, max: 20, step: 0.5 },
               { key: 'cabinet_temp', label: 'Cab °C', min: 25, max: 95, step: 1 },
               { key: 'power_draw', label: 'Power kW', min: 3, max: 20, step: 0.5 },
+              { key: 'load_pct', label: 'Load %', min: 10, max: 100, step: 5 },
             ].map((s) => (
               <label key={s.key} className="flex flex-col gap-0.5 rounded border border-slate-800 bg-slate-950/60 p-1.5">
                 <div className="flex justify-between font-mono text-[10px]">
@@ -431,10 +456,21 @@ export function MachineTwinPage() {
                 {offlineSimMode ? 'offline-sim' : sseConnected ? 'LIVE' : 'polling'}
               </span>
             </div>
-            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-              <span>{machine.machine_id} · base {machine.baseline_pct.toFixed(0)}%</span>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
+              <span>{machine.machine_id} · {machine.machine_type}</span>
               <BaselineCoverageBadge coverage={machine.baseline_coverage} />
             </div>
+            {machine.baseline_state !== 'active' && !offlineSimMode && (
+              <div data-testid="baseline-progress" className="flex flex-col gap-1">
+                <div className="flex justify-between text-[10px] text-blue-200">
+                  <span>Learning healthy baseline</span>
+                  <span className="font-mono">{machine.baseline_pct.toFixed(0)}%</span>
+                </div>
+                <div className="h-1 overflow-hidden rounded bg-slate-800">
+                  <div className="h-full bg-blue-400 transition-all" style={{ width: `${machine.baseline_pct}%` }} />
+                </div>
+              </div>
+            )}
             <div className="flex items-start gap-2 border-t border-slate-800/80 pt-1.5">
               <NamurBadge code={machine.namur_code} label={machine.namur_label} />
               <h1
@@ -454,10 +490,22 @@ export function MachineTwinPage() {
               <button
                 type="button"
                 onClick={() => setAdvancedOpen((v) => !v)}
+                disabled={!canControl}
+                title={controlTitle}
                 className="flex-1 rounded border border-slate-700 bg-slate-900/80 px-2 py-1 text-[10px] font-medium text-slate-200 hover:border-sky-400"
               >
                 {advancedOpen ? 'Close Engineer' : 'Advanced / engineer'}
               </button>
+              {!offlineSimMode && (
+                <button
+                  type="button"
+                  data-testid="manage-machine-toggle"
+                  onClick={() => setManageOpen((v) => !v)}
+                  className="flex-1 rounded border border-slate-700 bg-slate-900/80 px-2 py-1 text-[10px] font-medium text-slate-200 hover:border-sky-400"
+                >
+                  {manageOpen ? 'Close manage' : 'Manage'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setHowItWorksOpen((v) => !v)}
@@ -467,6 +515,12 @@ export function MachineTwinPage() {
               </button>
             </div>
           </div>
+
+          {!offlineSimMode && <OperatingPointBanner machine={machine} />}
+
+          {manageOpen && !offlineSimMode && (
+            <MachineAdminPanel machine={machine} onClose={() => setManageOpen(false)} />
+          )}
 
           {/* Scenario & Demo Controls */}
           <div className="uk-panel p-3 flex flex-col gap-2">
@@ -493,6 +547,8 @@ export function MachineTwinPage() {
               aria-label="Scenario"
               value={selectedScenario}
               onChange={(e) => void runScenario(e.target.value)}
+              disabled={!canControl}
+              title={controlTitle}
               className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-medium text-slate-100"
             >
               {scenarios.map((sc) => (
@@ -507,6 +563,8 @@ export function MachineTwinPage() {
               <select
                 aria-label="Pick a HUST file"
                 value={selectedFile}
+                disabled={!canControl}
+                title={controlTitle}
                 onChange={async (e) => {
                   const fn = e.target.value
                   setSelectedFile(fn)
@@ -536,7 +594,8 @@ export function MachineTwinPage() {
               <button
                 type="button"
                 onClick={startDemo}
-                disabled={demoRunning}
+                disabled={demoRunning || !canControl}
+                title={controlTitle}
                 className="flex-1 rounded bg-sky-500 px-2 py-1 text-[11px] font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
               >
                 {demoRunning ? `Demo (${demoStepIdx + 1}/4)…` : 'Start Demo'}
@@ -544,6 +603,8 @@ export function MachineTwinPage() {
               <button
                 type="button"
                 onClick={stopAndReset}
+                disabled={!canControl}
+                title={controlTitle}
                 className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-red-400"
               >
                 Reset
@@ -559,6 +620,11 @@ export function MachineTwinPage() {
                 <option value={18}>18s</option>
               </select>
             </div>
+            {!canControl && (
+              <p data-testid="role-notice" className="text-[10px] leading-tight text-amber-300/90">
+                View only: scenario controls need the engineer role.
+              </p>
+            )}
             {(replayMsg || replayError || demoRunning || selectedScenario === 'unbalance' || selectedScenario === 'misalignment') && (
               <p className={`text-[10px] leading-tight ${replayError ? 'text-red-400' : 'text-slate-400'}`}>
                 {demoRunning
@@ -600,6 +666,16 @@ export function MachineTwinPage() {
                       <span className="truncate text-[11px] font-medium">{p.label}</span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      {p.operating_state === 'unlearned' && (
+                        <span title="No baseline for this speed/load yet; not scored" className="rounded border border-blue-400/40 bg-blue-500/10 px-1 py-0.5 text-[10px] text-blue-200">
+                          new point
+                        </span>
+                      )}
+                      {p.operating_state === 'transition' && (
+                        <span title="Speed/load is changing; scoring paused" className="rounded border border-slate-600 px-1 py-0.5 text-[10px] text-slate-300">
+                          changing
+                        </span>
+                      )}
                       <DataSourceBadge source={src} />
                       <span className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-[10px]">
                         {p.namur_code}·{p.risk_ema.toFixed(0)}
@@ -624,9 +700,9 @@ export function MachineTwinPage() {
             >
               {/* Risk Index + Explanation + What To Do (4 cols) */}
               <div className="uk-panel p-2.5 md:col-span-5 flex flex-col justify-between gap-1.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-bold text-sm text-slate-100 truncate">{activePart.label}</span>
+                    <span className="font-bold text-sm text-slate-100">{activePart.label}</span>
                     <DataSourceBadge source={activePart.data_source_label || activePart.data_source || machineDataSource} />
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -740,7 +816,8 @@ export function MachineTwinPage() {
                     ? `${replayMeta.file} · win ${replayMeta.waveform_window_idx ?? 0} @ ${replayMeta.fs_label ?? '51.2 kHz'}`
                     : 'Select Bearing wear / Unbalance to view waveform'}
               </p>
-              <div className="h-20 w-full">
+              <div className="relative h-20 w-full">
+                {(replayMeta?.waveform.length ?? 0) === 0 && <ChartEmpty text="No replay running — pick a bearing-wear or unbalance scenario" />}
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={replayMeta?.waveform ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -761,7 +838,8 @@ export function MachineTwinPage() {
                   ? `Win ${replayMeta.window_idx ?? 0} · 5 FFT bands (${replayMeta.nyquist_label ?? '25.6 kHz'})`
                   : '5 FFT bands up to Nyquist'}
               </p>
-              <div className="h-20 w-full">
+              <div className="relative h-20 w-full">
+                {(replayMeta?.fft_bands.length ?? 0) === 0 && <ChartEmpty text="FFT bands appear while recorded vibration data replays" />}
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={replayMeta?.fft_bands ?? []}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
@@ -781,7 +859,8 @@ export function MachineTwinPage() {
               <p className="mb-1 text-[10px] text-slate-400">
                 0–100 severity index (not probability)
               </p>
-              <div className="h-20 w-full">
+              <div className="relative h-20 w-full">
+                {history.length === 0 && <ChartEmpty text="Waiting for the first scored reading" />}
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={history}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />

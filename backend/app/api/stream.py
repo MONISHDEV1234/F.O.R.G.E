@@ -18,8 +18,10 @@ from pathlib import Path
 from typing import AsyncIterator
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+
+from app.core.security import auth_guard, engineer_guard, stream_guard
 
 from app.connectors.simulator import get_simulator
 from app.ml.baseline import baseline_engine
@@ -47,20 +49,42 @@ _spindle_fitted: bool = False
 _active_scenario: str = "healthy"
 
 
+_npz_cache: dict[str, tuple[float, dict[str, np.ndarray]]] = {}
+_npz_cache_lock = threading.Lock()
+
+
+def _load_npz(path: Path) -> dict[str, np.ndarray]:
+    """
+    Load a processed dataset once and keep it in memory (reloaded if the file changes).
+    A HUST scenario used to decompress the same ~10 MB archive three times per click,
+    and /replay/files decompressed it on every request.
+    """
+    mtime = path.stat().st_mtime
+    key = str(path)
+    with _npz_cache_lock:
+        cached = _npz_cache.get(key)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+        with np.load(key, allow_pickle=True) as d:
+            data = {k: d[k] for k in d.files}
+        _npz_cache[key] = (mtime, data)
+        return data
+
+
 def _load_hust_windows(file_name: str) -> tuple[np.ndarray, list[str], dict, np.ndarray | None, np.ndarray | None]:
     if not _NPZ_PATH.exists():
         raise FileNotFoundError(f"Processed HUST NPZ not found at {_NPZ_PATH}")
-    d = np.load(str(_NPZ_PATH), allow_pickle=True)
+    d = _load_npz(_NPZ_PATH)
     meta = d["metadata"][0]
     feat_names = list(meta["feature_names"])
     real_wfs: np.ndarray | None = None
     win_idxs: np.ndarray | None = None
-    if "sample_waveforms" in d.files and "waveform_files" in d.files:
+    if "sample_waveforms" in d and "waveform_files" in d:
         wf_files = list(d["waveform_files"])
         if file_name in wf_files:
             f_i = wf_files.index(file_name)
             real_wfs = d["sample_waveforms"][f_i]
-            if "sample_window_indices" in d.files:
+            if "sample_window_indices" in d:
                 win_idxs = d["sample_window_indices"][f_i]
 
     for entry in meta["file_registry"]:
@@ -123,9 +147,11 @@ def _build_stream_payload(machine_id: str) -> dict | None:
     m = machines.get(machine_id)
     if m is None:
         return None
-    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"])
+    summary = baseline_engine.get_machine_summary(machine_id, m["baseline_state"], m.get("machine_type"))
     return {
         "machine_id": machine_id,
+        "machine_type": m.get("machine_type"),
+        "display_name": m.get("display_name") or machine_id,
         "baseline_state": m["baseline_state"],
         "baseline_pct": m["baseline_pct"],
         "active_scenario": _active_scenario,
@@ -147,7 +173,21 @@ def _reset_other_parts_to_nominal(machine_id: str, keep_part: str | None = None)
     )
 
 
-@router.get("/scenarios", summary="List available scenarios and dataset readiness")
+def invalidate_replay(machine_id: str) -> None:
+    """Stop any running replay on this machine and force the next one to refit its baseline
+    (the in-memory models it relied on were just discarded)."""
+    global _replay_gen, _spindle_fitted, _active_scenario
+    if machine_id != "cnc_mill_01":
+        return
+    _replay_gen += 1
+    _spindle_fitted = False
+    _active_scenario = "healthy"
+    sim = get_simulator()
+    sim.clear_overrides(machine_id)
+    sim.set_fault(machine_id, "nominal")
+
+
+@router.get("/scenarios", summary="List available scenarios and dataset readiness", dependencies=[Depends(auth_guard)])
 def list_scenarios() -> dict:
     has_hust = _NPZ_PATH.exists()
     has_mafaulda = _MAFAULDA_NPZ_PATH.exists()
@@ -173,11 +213,11 @@ def list_scenarios() -> dict:
     }
 
 
-@router.get("/replay/files", summary="List replayable HUST files not used in baseline")
+@router.get("/replay/files", summary="List replayable HUST files not used in baseline", dependencies=[Depends(auth_guard)])
 def list_replay_files() -> dict:
     if not _NPZ_PATH.exists():
         return {"files": []}
-    d = np.load(str(_NPZ_PATH), allow_pickle=True)
+    d = _load_npz(_NPZ_PATH)
     meta = d["metadata"][0]
     files = [
         {
@@ -193,7 +233,7 @@ def list_replay_files() -> dict:
     return {"files": files}
 
 
-@router.post("/replay/stop", summary="Stop replay and restore simulated baseline")
+@router.post("/replay/stop", summary="Stop replay and restore simulated baseline", dependencies=[Depends(engineer_guard)])
 def stop_replay() -> dict:
     global _replay_gen, _spindle_fitted, _active_scenario
     _replay_gen += 1
@@ -244,7 +284,7 @@ def _run_mafaulda_worker(machine_id: str, fault_type: str, scenario_id: str, gen
     global _replay_ts
     with _replay_lock:
         _replay_ts = max(_replay_ts, time.time())
-        d = np.load(str(_MAFAULDA_NPZ_PATH), allow_pickle=True)
+        d = _load_npz(_MAFAULDA_NPZ_PATH)
         meta = d["metadata"][0]
         feat_names = list(meta["feature_names"])
         registry = meta["file_registry"]
@@ -264,12 +304,12 @@ def _run_mafaulda_worker(machine_id: str, fault_type: str, scenario_id: str, gen
 
         real_wfs = None
         win_idxs = None
-        if "sample_waveforms" in d.files and "waveform_files" in d.files:
+        if "sample_waveforms" in d and "waveform_files" in d:
             wf_files = list(d["waveform_files"])
             if target_entry["source_file"] in wf_files:
                 f_i = wf_files.index(target_entry["source_file"])
                 real_wfs = d["sample_waveforms"][f_i]
-                if "sample_window_indices" in d.files:
+                if "sample_window_indices" in d:
                     win_idxs = d["sample_window_indices"][f_i]
 
         target_entry_enriched = {
@@ -313,7 +353,7 @@ def _run_ai4i_worker(machine_id: str, gen: int) -> None:
     global _replay_ts
     with _replay_lock:
         _replay_ts = max(_replay_ts, time.time())
-        d = np.load(str(_AI4I_NPZ_PATH), allow_pickle=True)
+        d = _load_npz(_AI4I_NPZ_PATH)
         meta = d["metadata"][0]
         feat_names = list(meta["feature_names"])
         X_healthy = d["X_healthy"][:500]
@@ -351,7 +391,7 @@ def _run_ai4i_worker(machine_id: str, gen: int) -> None:
             time.sleep(0.05)
 
 
-@router.post("/scenario/{scenario_id}", summary="Run a high-level diagnostic scenario on cnc_mill_01")
+@router.post("/scenario/{scenario_id}", summary="Run a high-level diagnostic scenario on cnc_mill_01", dependencies=[Depends(engineer_guard)])
 def trigger_scenario(scenario_id: str) -> dict:
     global _replay_gen, _active_scenario, _spindle_fitted
     sid = scenario_id.lower()
@@ -443,7 +483,7 @@ def trigger_scenario(scenario_id: str) -> dict:
     raise HTTPException(status_code=400, detail=f"Unknown scenario '{scenario_id}'")
 
 
-@router.post("/replay/file/{file_name}", summary="Replay any held-out HUST file onto cnc_mill_01 spindle")
+@router.post("/replay/file/{file_name}", summary="Replay any held-out HUST file onto cnc_mill_01 spindle", dependencies=[Depends(engineer_guard)])
 def trigger_replay_file(file_name: str) -> dict:
     global _replay_gen, _active_scenario
     if not _NPZ_PATH.exists():
@@ -482,7 +522,7 @@ def trigger_replay_file(file_name: str) -> dict:
     }
 
 
-@router.post("/replay/{preset}", summary="Replay HUST 6206 preset (nominal, inner, outer, ball) onto cnc_mill_01 spindle")
+@router.post("/replay/{preset}", summary="Replay HUST 6206 preset (nominal, inner, outer, ball) onto cnc_mill_01 spindle", dependencies=[Depends(engineer_guard)])
 def trigger_replay_preset(preset: str) -> dict:
     global _replay_gen, _active_scenario
     key = preset.lower()
@@ -518,7 +558,7 @@ def trigger_replay_preset(preset: str) -> dict:
     }
 
 
-@router.get("/{machine_id}", summary="SSE stream of per-part live health & attribution")
+@router.get("/{machine_id}", summary="SSE stream of per-part live health & attribution", dependencies=[Depends(stream_guard)])
 async def stream_machine(machine_id: str) -> StreamingResponse:
     machines = {m["machine_id"]: m for m in list_machines()}
     if machine_id not in machines:

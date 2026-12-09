@@ -53,12 +53,14 @@ class Settings(BaseSettings):
 
     # ML / stream
     stream_hz: int = 10
-    baseline_warmup_samples: int = 200
-    risk_ema_alpha: float = 0.3
-    risk_alert_threshold: float = 70.0
+    baseline_warmup_samples: int = 600  # 60 s at 10 Hz: one full simulator drift cycle
+    risk_ema_alpha: float = 0.25
 
     # Retention
     retention_raw_hours: int = 24
+    retention_1s_days: int = 7          # 1-second telemetry summaries
+    risk_history_days: int = 7          # per-part risk trend samples
+    risk_history_interval_s: float = 5.0
 
     # LLM – local
     local_llm_model_path: str = ""

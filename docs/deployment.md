@@ -23,17 +23,56 @@ Copy `.env.example` to `.env` and replace all placeholder values before use:
 |---|---|---|
 | `SECRET_KEY` | JWT signing key (`>=32` random chars) | `CHANGE-ME-IN-DOT-ENV` |
 | `FORGE_DEV_DEMO_MODE` | Seed dev demo users (`0` disabled by default, `1` dev only) | `0` |
-| `FORGE_REQUIRE_AUTH` | Enforce Bearer JWT on `/api/machines`, `/api/alerts`, `/api/admin` (`1` for shared net) | `0` |
+| `FORGE_REQUIRE_AUTH` | Require login for every API except `/health`, `/api/auth/login`, `/api/auth/config` and device ingest (`1` on any shared network) | `0` |
 | `FORGE_CORS_ORIGINS` | Comma-separated allowed CORS origins | `http://localhost:5173,http://127.0.0.1:5173` |
 | `DB_PATH` | SQLite WAL database path | `./data/forge.db` |
 | `DEVICE_KEYS` | Comma-separated `key:label` pairs for `/api/ingest` | `devkey-sim-001:simulator,devkey-edge-001:edge_node_1` |
 | `HOST` / `PORT` | Backend bind address | `127.0.0.1` / `8000` |
-| `BASELINE_WARMUP_SAMPLES` | Healthy windows required per machine before scoring | `200` |
-| `RISK_EMA_ALPHA` | EMA smoothing factor `(0, 1)` | `0.3` |
+| `BASELINE_WARMUP_SAMPLES` | Healthy packets collected per machine before scoring (600 = 60 s at 10 Hz) | `600` |
+| `FORGE_SIMULATOR` | Run the built-in CNC simulator (`0` when only real edge nodes send data) | `1` |
+| `RISK_EMA_ALPHA` | EMA smoothing factor `(0, 1)` for the risk index | `0.25` |
+| `FORGE_LOG_LEVEL` | Backend log level (`DEBUG`, `INFO`, `WARNING`) | `INFO` |
+| `FORGE_AUTO_LEARN_OPERATING_POINTS` | Learn a new speed/load automatically after a warmup's worth of data there (`0` = an engineer confirms it) | `0` |
+| `FORGE_MQTT_URL` | Subscribe to an MQTT broker (`mqtt://user:pass@host:1883`, `mqtts://…`). Device keys do not apply; secure the broker | unset |
+| `FORGE_MQTT_TOPIC` | Subscription; the first `+` level is the machine id | `forge/+/telemetry` |
+| `FORGE_MQTT_QOS` | Subscription QoS (0–2) | `1` |
+| `FORGE_MQTT_CA_FILE` | CA bundle for `mqtts://` with a private CA | system CAs |
+| `FORGE_ALERT_WEBHOOK_URL` | POST a JSON notification when an alert opens or escalates to F (includes a Slack-compatible `text`) | unset |
+| `FORGE_ALERT_WEBHOOK_SECRET` | HMAC-SHA256 key for the `X-Forge-Signature` header | unset |
+| `FORGE_ALERT_WEBHOOK_MIN_STATE` | `O` notifies on Out of Spec and Failure; `F` only on Failure | `O` |
+| `FORGE_PERSIST_MODELS` | Save learned baselines and restore them after a restart (`0` re-learns every start) | `1` |
+| `FORGE_MODEL_DIR` | Where baselines are saved (relative to `backend/`). Files are pickles: keep it writable only by the server | `./data/models` |
 | `RETENTION_RAW_HOURS` | Hours to retain raw 10 Hz rows before pruning | `24` |
+| `RETENTION_1S_DAYS` | Days to keep 1-second telemetry summaries (`telemetry_1s`) | `7` |
+| `RISK_HISTORY_DAYS` | Days to keep per-part risk history for trend charts | `7` |
+| `RISK_HISTORY_INTERVAL_S` | Seconds between stored risk samples per part | `5` |
 | `FORGE_EXPLAIN_LLM` | Enable optional LLM explanation polishing (`0` or `1`) | `0` |
 | `FORGE_EXPLAIN_PROVIDER` | Local LLM provider (`llama.cpp` or `ollama`) | `llama.cpp` |
 | `FORGE_EXPLAIN_ENDPOINT` | Local LLM OpenAI-compatible chat endpoint | `http://127.0.0.1:8080/v1/chat/completions` |
+
+## Authentication & users
+
+With `FORGE_REQUIRE_AUTH=1` the web UI shows a sign-in screen and every API call needs a Bearer JWT
+(the live SSE stream takes it as `?access_token=`, because browsers cannot add headers to `EventSource`).
+`SECRET_KEY` must then be at least 32 random bytes, or the backend refuses to start.
+
+| Role | Can do |
+|---|---|
+| `operator` | View fleet, 3D twin, history and alerts |
+| `engineer` | Everything an operator can, plus run scenarios/replays and simulator overrides (`/api/admin/*`) |
+| `admin` | Everything, plus user management (`/api/auth/users`) |
+
+Create the first admin from the server (no demo users exist unless `FORGE_DEV_DEMO_MODE=1`):
+
+```bash
+cd backend
+venv/bin/python -m app.manage create-user admin --role admin   # prompts for the password
+venv/bin/python -m app.manage list-users
+venv/bin/python -m app.manage set-password admin
+```
+
+Passwords are stored as PBKDF2-HMAC-SHA256 (600,000 iterations). Older SHA-256 hashes still work and
+are upgraded automatically the next time that user signs in.
 
 Never commit `.env` or real `SECRET_KEY` / `GEMINI_API_KEY` / `DEVICE_KEYS` values to version control.
 

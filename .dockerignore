@@ -1,0 +1,11 @@
+# Allow-list: nothing else (.env, databases, models, venvs) can reach the image.
+*
+!backend/requirements.txt
+!backend/app
+!backend/config
+!data/processed
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*
