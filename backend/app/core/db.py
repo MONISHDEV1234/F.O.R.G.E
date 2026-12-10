@@ -155,6 +155,8 @@ CREATE TABLE IF NOT EXISTS machine_registry (
 
 def _add_missing_columns(conn: sqlite3.Connection, table: str, columns: tuple[tuple[str, str], ...]) -> None:
     existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if not existing:  # table not created yet (fresh or partial legacy database)
+        return
     for col_name, col_type in columns:
         if col_name not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}")
@@ -162,6 +164,8 @@ def _add_missing_columns(conn: sqlite3.Connection, table: str, columns: tuple[tu
 
 def _migrate_schema(conn: sqlite3.Connection) -> None:
     """Idempotent migrations for existing SQLite databases."""
+    # Digital twins created in the UI are fed by the built-in simulator; remember them across restarts.
+    _add_missing_columns(conn, "machine_registry", (("simulated_twin", "INTEGER NOT NULL DEFAULT 0"),))
     # Alert episodes + lifecycle (open -> acknowledged -> resolved)
     had_status = "status" in {row["name"] for row in conn.execute("PRAGMA table_info(alerts)").fetchall()}
     _add_missing_columns(conn, "alerts", (

@@ -13,6 +13,62 @@ from app.services.health_service import list_machines
 router = APIRouter()
 
 
+TWIN_TYPES: dict[str, dict] = {
+    "cnc_mill": {
+        "label": "Compact CNC Mill",
+        "blurb": "Single-spindle vertical mill with enclosure. Six monitored parts.",
+        "id_prefix": "mill",
+    },
+    "machining_center_5ax": {
+        "label": "5-Axis Machining Center",
+        "blurb": "Gantry machining center with tilting head, rotary table and tool magazine. Six monitored parts.",
+        "id_prefix": "mc5",
+    },
+}
+
+
+class TwinCreate(BaseModel):
+    machine_type: str = Field(min_length=1, max_length=64)
+    display_name: str | None = Field(default=None, max_length=80)
+
+
+@router.get("/twin-types", summary="Machine models you can create a digital twin of")
+def twin_types() -> dict:
+    from app.ml.registry import available_machine_types, load_machine_spec
+
+    out = []
+    for mtype, meta in TWIN_TYPES.items():
+        if mtype in available_machine_types():
+            spec = load_machine_spec(mtype)
+            out.append({"machine_type": mtype, **{k: meta[k] for k in ("label", "blurb")}, "parts": [p.label for p in spec.parts]})
+    return {"types": out}
+
+
+@router.post(
+    "/twin",
+    summary="Create a digital twin of one of the machine models and start simulating it (engineer)",
+    dependencies=[Depends(engineer_guard)],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_twin(req: TwinCreate) -> dict:
+    import zlib
+
+    from app.connectors.simulator import get_simulator
+
+    meta = TWIN_TYPES.get(req.machine_type)
+    if meta is None:
+        raise HTTPException(status_code=422, detail=f"Unknown machine model '{req.machine_type}'. Known: {sorted(TWIN_TYPES)}")
+    existing = {m["machine_id"] for m in list_machines()}
+    n = 1
+    while f"{meta['id_prefix']}_{n:02d}" in existing:
+        n += 1
+    machine_id = f"{meta['id_prefix']}_{n:02d}"
+    name = (req.display_name or "").strip() or f"{meta['label']} {n:02d}"
+    health_service.register_twin(machine_id, req.machine_type, name)
+    get_simulator().add_machine(machine_id, req.machine_type, seed=zlib.crc32(machine_id.encode()) % 1000)
+    return get_machine(machine_id)
+
+
 @router.get("", summary="List all registered machines with live health summary")
 def get_machines() -> dict:
     machines = list_machines()
@@ -75,7 +131,10 @@ def delete_machine(
 ) -> dict:
     from app.connectors.simulator import get_simulator
 
-    if get_simulator().feeds(machine_id):
+    sim = get_simulator()
+    if health_service.is_twin(machine_id):
+        sim.remove_machine(machine_id)
+    elif sim.feeds(machine_id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"'{machine_id}' is fed by the built-in simulator and would re-register at once; "

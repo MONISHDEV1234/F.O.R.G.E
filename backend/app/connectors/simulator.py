@@ -55,11 +55,13 @@ class MachineSimulator:
     Keeps per-channel phase/drift so each machine drifts independently.
     """
 
-    def __init__(self, machine_id: str, profile: dict, device_key: str):
+    def __init__(self, machine_id: str, profile: dict, device_key: str, machine_type: str = "cnc_mill"):
         self.machine_id = machine_id
+        self.machine_type = machine_type
         self.profile = profile
         self.device_key = device_key
         self.fault_mode: str = "nominal"
+        self.stopped = False
         self._fault_progress: float = 0.0  # 0→1 over time for gradual faults
         self._manual_overrides: dict[str, float] = {}
         self._phases: dict[str, float] = {ch: random.uniform(0, 2 * math.pi) for ch in profile}
@@ -159,6 +161,21 @@ def _varied_profile(seed: int, spread: float) -> dict:
     return {k: {**v, "base": v["base"] * rng.uniform(1 - spread, 1 + spread)} for k, v in DEFAULT_PROFILE.items()}
 
 
+# A heavier 5-axis machining center runs faster and draws more than the compact mill.
+_CENTER_SCALE = {"rpm": 2.2, "motor_current": 1.5, "feed_force": 1.4, "cutting_force": 1.3, "power_draw": 2.0,
+                 "coolant_flow": 1.6, "coolant_pressure": 1.4, "motor_temp": 1.05, "cabinet_temp": 1.05}
+
+
+def profile_for(machine_type: str, seed: int) -> dict:
+    """Operating point for a newly created simulated machine (seeded: stable across restarts)."""
+    if machine_type == "machining_center_5ax":
+        base = {k: {**v, "base": v["base"] * _CENTER_SCALE.get(k, 1.0), "noise": v["noise"] * _CENTER_SCALE.get(k, 1.0)}
+                for k, v in DEFAULT_PROFILE.items()}
+        rng = random.Random(seed)
+        return {k: {**v, "base": v["base"] * rng.uniform(0.94, 1.06)} for k, v in base.items()}
+    return _varied_profile(seed=seed, spread=0.08)
+
+
 MACHINES: dict[str, dict] = {
     "cnc_mill_01": DEFAULT_PROFILE,
     "cnc_mill_02": _varied_profile(seed=2, spread=0.08),
@@ -207,9 +224,32 @@ class SimulatorConnector(BaseConnector):
         if machine_id in self._simulators:
             self._simulators[machine_id].clear_overrides()
 
+    def add_machine(self, machine_id: str, machine_type: str, seed: int = 0) -> bool:
+        """Start simulating one more machine (a digital twin chosen in the UI). False if already fed."""
+        if machine_id in self._simulators:
+            return False
+        sim = MachineSimulator(machine_id, profile_for(machine_type, seed), self._device_key, machine_type)
+        self._simulators[machine_id] = sim
+        self._stop_event.clear()
+        t = threading.Thread(target=self._run_machine, args=(sim,), daemon=True, name=f"sim-{machine_id}")
+        t.start()
+        self._threads.append(t)
+        return True
+
+    def remove_machine(self, machine_id: str) -> bool:
+        """Stop feeding a machine added with add_machine."""
+        sim = self._simulators.pop(machine_id, None)
+        if sim is None:
+            return False
+        sim.stopped = True
+        return True
+
+    def is_builtin(self, machine_id: str) -> bool:
+        return machine_id in MACHINES
+
     def start(self) -> None:
         self._stop_event.clear()
-        for mid, sim in self._simulators.items():
+        for mid, sim in list(self._simulators.items()):
             t = threading.Thread(target=self._run_machine, args=(sim,), daemon=True, name=f"sim-{mid}")
             t.start()
             self._threads.append(t)
@@ -231,7 +271,7 @@ class SimulatorConnector(BaseConnector):
         interval = 1.0 / settings.stream_hz
         next_tick = time.monotonic()
 
-        while not self._stop_event.is_set():
+        while not self._stop_event.is_set() and not sim.stopped:
             now = time.monotonic()
             if now >= next_tick:
                 ts = time.time()
@@ -240,6 +280,7 @@ class SimulatorConnector(BaseConnector):
                     packet = IngestPacket(
                         machine_id=sim.machine_id,
                         device_id="simulator",
+                        machine_type=sim.machine_type,
                         ts=ts,
                         channels=channels,
                     )

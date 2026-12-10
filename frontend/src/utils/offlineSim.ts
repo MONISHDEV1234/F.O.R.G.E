@@ -14,9 +14,9 @@ export const OFFLINE_SCENARIOS: ScenarioDef[] = [
 ]
 
 const NAMUR_META: Record<NamurCode, { label: string; color: string }> = {
-  N: { label: 'Normal', color: '#22c55e' },
+  N: { label: 'Normal', color: '#ec4899' },
   C: { label: 'Check Function', color: '#3b82f6' },
-  M: { label: 'Maintenance Required', color: '#eab308' },
+  M: { label: 'Maintenance Required', color: '#3346c4' },
   O: { label: 'Out of Specification', color: '#f97316' },
   F: { label: 'Failure', color: '#ef4444' },
 }

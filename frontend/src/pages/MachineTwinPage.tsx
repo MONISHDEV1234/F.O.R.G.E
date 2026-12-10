@@ -155,8 +155,8 @@ export function MachineTwinPage() {
   })
 
   const { data: scenarioInfo } = useQuery({
-    queryKey: ['scenarios'],
-    queryFn: fetchScenarios,
+    queryKey: ['scenarios', machineId],
+    queryFn: () => fetchScenarios(machineId),
     staleTime: 15_000,
     enabled: !offlineSimMode,
   })
@@ -257,7 +257,7 @@ export function MachineTwinPage() {
     }
     setReplayMsg(`Starting scenario "${scenarioId}"…`)
     try {
-      const res = await triggerScenario(scenarioId)
+      const res = await triggerScenario(scenarioId, machine?.machine_id)
       setReplayMsg(`Scenario "${res.scenario}" active (${res.data_source})`)
     } catch (err) {
       setReplayMsg(null)
@@ -439,7 +439,7 @@ export function MachineTwinPage() {
         {/* LEFT SIDEBAR: Machine Info + Risk Gauge + Scenario Controls + Ranked Components */}
         <div className="flex flex-col gap-2.5 lg:col-span-4 xl:col-span-3">
           {/* Machine Header & Status Headline */}
-          <div className="uk-panel p-3 flex flex-col gap-1.5">
+          <div className="uk-panel uk-glass p-3 flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-100 truncate">
                 {machine.display_name || machine.machine_id}
@@ -523,7 +523,7 @@ export function MachineTwinPage() {
           )}
 
           {/* Scenario & Demo Controls */}
-          <div className="uk-panel p-3 flex flex-col gap-2">
+          <div className="uk-panel uk-glass p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Scenario Control
@@ -638,7 +638,7 @@ export function MachineTwinPage() {
           </div>
 
           {/* Ranked Components List (worst first) */}
-          <div data-testid="ranked-components-list" className="uk-panel p-3 flex-1">
+          <div data-testid="ranked-components-list" className="uk-panel uk-glass p-3 flex-1">
             <div className="mb-1.5 flex items-center justify-between">
               <h2 className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                 Components (worst first)
@@ -788,6 +788,7 @@ export function MachineTwinPage() {
           {/* Center Wide 3D Digital Twin */}
           <MachineTwin3D
             machineId={machine.machine_id}
+            machineType={machine.machine_type}
             parts={machine.parts}
             selectedPartId={selectedPartId}
             dataSource={machineDataSource}
@@ -823,7 +824,7 @@ export function MachineTwinPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="i" hide />
                     <YAxis stroke="#64748b" fontSize={9} width={26} />
-                    <Line type="monotone" dataKey="v" stroke="#38bdf8" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="v" stroke="#d4d4d4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -846,7 +847,7 @@ export function MachineTwinPage() {
                     <XAxis dataKey="band" stroke="#64748b" fontSize={9} />
                     <YAxis stroke="#64748b" fontSize={9} width={26} />
                     <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', fontSize: '11px' }} />
-                    <Bar dataKey="energy" fill="#38bdf8" isAnimationActive={false} />
+                    <Bar dataKey="energy" fill="#d4d4d4" isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -866,7 +867,7 @@ export function MachineTwinPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="t" hide />
                     <YAxis domain={[0, 100]} stroke="#64748b" fontSize={9} width={26} />
-                    <Line type="monotone" dataKey="risk" stroke={activePart?.namur_color || '#38bdf8'} strokeWidth={2} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="risk" stroke={activePart?.namur_color || '#d4d4d4'} strokeWidth={2} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>

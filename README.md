@@ -48,6 +48,15 @@ it, set `FORGE_REQUIRE_AUTH=1`, a 32+ byte `SECRET_KEY` and your own `DEVICE_KEY
 3. **Anomaly Detection:** `MachineBaselineEngine` trains per-part `PartIsolationForest` (`n_estimators=150, contamination=0.02`) on healthy warmup windows (`BASELINE_WARMUP_SAMPLES=600`, 60 s at 10 Hz), smooths risk with `EMA_ALPHA=0.25`, and maps to NAMUR NE 107 (`N < 35 <= M < 55 <= O < 80 <= F`, `C` while collecting).
 4. **Non-Blocking Explanations (`local_llm -> gemini -> template`):** Returns deterministic template explanations immediately while optionally polishing explanations asynchronously via `llama.cpp` (`FORGE_EXPLAIN_LLM=1`), gated by `app/explain/validator.py` so ungrounded or invalid LLM outputs never reach the UI.
 
+## Digital twins
+
+On the Fleet page, **+ New digital twin** lets an engineer pick a machine model: the *Compact CNC Mill* or the
+*5-Axis Machining Center*. The machine is registered with that model, the built-in simulator starts feeding it, and
+its 3D model, part names, alerts and scenarios (Scenario control on the twin page) all run on it. Twins survive a
+restart; deleting one stops its simulation. API: `GET /api/machines/twin-types`, `POST /api/machines/twin`.
+New models are a `config/machines/<type>.json` plus an entry in `TWIN_TYPES` (`backend/app/api/machines.py`).
+Limitation: replay-based scenarios (HUST/MaFaulDa) run one at a time across the whole fleet.
+
 ## Alerts & Maintenance
 
 - **Alert episodes:** repeated O/F alarms on the same part are grouped into one episode (first seen, last seen,

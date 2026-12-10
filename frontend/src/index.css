@@ -1,22 +1,44 @@
 @import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+
+/* Gray and black theme: remap the blue-ish palettes to neutral grays. */
+@theme {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --color-slate-50: #fafafa;  --color-slate-100: #f0f0f0; --color-slate-200: #e0e0e0;
+  --color-slate-300: #c8c8c8; --color-slate-400: #a3a3a3; --color-slate-500: #7a7a7a;
+  --color-slate-600: #525252; --color-slate-700: #3a3a3a; --color-slate-800: #262626;
+  --color-slate-900: #171717; --color-slate-950: #0a0a0a;
+  --color-sky-200: #e0e0e0; --color-sky-300: #d0d0d0; --color-sky-400: #b8b8b8; --color-sky-500: #8c8c8c;
+  --color-cyan-200: #e0e0e0; --color-cyan-300: #d0d0d0; --color-cyan-400: #b8b8b8; --color-cyan-500: #8c8c8c;
+  --color-blue-200: #d8d8d8; --color-blue-300: #c4c4c4; --color-blue-400: #a8a8a8; --color-blue-500: #8c8c8c;
+  /* green -> pink, yellow -> dark blue */
+  --color-emerald-200: #fbcfe8; --color-emerald-300: #f9a8d4; --color-emerald-400: #f472b6; --color-emerald-500: #ec4899;
+  --color-yellow-200: #a5b4fc; --color-yellow-300: #818cf8; --color-yellow-400: #4f5fe0; --color-yellow-500: #3346c4;
+}
 
 :root {
-  --forge-bg: #03050a;
-  --forge-surface: #070b14;
-  --forge-border: #1e3a8a;
-  --forge-accent: #38bdf8;
+  --forge-bg: #050505;
+  --forge-surface: #0d0d0d;
+  --forge-border: #3a3a3a;
+  --forge-accent: #b8b8b8;
   --forge-warning: #f59e0b;
   --forge-danger: #ef4444;
-  --forge-ok: #22c55e;
+  --forge-ok: #ec4899;
 }
 
 body {
   background-color: var(--forge-bg);
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.12), transparent 55%),
-    linear-gradient(180deg, #03050a 0%, #050914 100%);
-  color: #e2e8f0;
-  font-family: 'Inter', system-ui, sans-serif;
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.05), transparent 55%),
+    linear-gradient(180deg, #050505 0%, #0a0a0a 100%);
+  color: #d4d4d4;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
   margin: 0;
   min-height: 100dvh;
 }
@@ -26,10 +48,10 @@ body {
 }
 
 .uk-panel {
-  background: rgba(7, 11, 20, 0.92);
-  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: rgba(13, 13, 13, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 0.5rem;
-  box-shadow: 0 0 20px rgba(14, 165, 233, 0.06), inset 0 1px 0 rgba(56, 189, 248, 0.08);
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .uk-glow-red {
@@ -46,3 +68,49 @@ input:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
+
+/* Intro splash */
+@keyframes forge-letter-in {
+  from { opacity: 0; transform: translateY(24px) scale(0.9); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes forge-line-in {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+@keyframes forge-tag-in {
+  from { opacity: 0; letter-spacing: 0.6em; }
+  to { opacity: 1; }
+}
+.forge-splash-letter { display: inline-block; opacity: 0; animation: forge-letter-in 650ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.forge-splash-line { transform-origin: center; opacity: 0; animation: forge-line-in 800ms ease-out 1.2s forwards; }
+.forge-splash-tag { opacity: 0; animation: forge-tag-in 900ms ease-out 1.5s forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .forge-splash-letter, .forge-splash-line, .forge-splash-tag { animation: none; opacity: 1; }
+}
+
+/* Sidebar glass: translucent, blurred, matt (no gloss, soft grain instead of a shine) */
+body {
+  background-attachment: fixed;
+  background-image:
+    radial-gradient(ellipse 40% 45% at 8% 30%, rgba(255, 255, 255, 0.22), transparent 70%),
+    radial-gradient(ellipse 35% 40% at 20% 85%, rgba(210, 210, 210, 0.16), transparent 70%),
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.05), transparent 55%),
+    linear-gradient(180deg, #050505 0%, #0a0a0a 100%);
+}
+.uk-glass {
+  background-color: rgba(0, 0, 0, 0.55);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  -webkit-backdrop-filter: blur(18px) saturate(110%);
+  backdrop-filter: blur(18px) saturate(110%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Screen that follows the intro: rises and fades in as the splash clears */
+@keyframes forge-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+.forge-rise { opacity: 0; animation: forge-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+@media (prefers-reduced-motion: reduce) { .forge-rise { animation: none; opacity: 1; } }

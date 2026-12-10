@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { fetchAlertSummary, fetchMachines, inferDataSource } from '../api/client'
+import { fetchAlertSummary, fetchMachines, inferDataSource, modelLabel } from '../api/client'
 import { BaselineCoverageBadge } from '../components/BaselineCoverageBadge'
 import { formatOperatingPoint } from '../components/OperatingPointBanner'
+import { NewTwinDialog } from '../components/NewTwinDialog'
+import { useHasRole } from '../store/useAuthStore'
 import { DataSourceBadge } from '../components/DataSourceBadge'
 import { NamurBadge } from '../components/NamurBadge'
 import { useForgeStore } from '../store/useForgeStore'
@@ -55,7 +57,7 @@ function MachineCard({ m, openAlerts }: { m: MachineSummary; openAlerts: number 
         <div className="min-w-0">
           <h2 className="truncate font-semibold text-slate-100">{m.display_name || m.machine_id}</h2>
           <p className="truncate font-mono text-xs text-slate-400">
-            {m.machine_id} · {m.machine_type}
+            {m.machine_id} · {modelLabel(m.machine_type)}
           </p>
         </div>
         <NamurBadge code={m.namur_code} label={m.namur_label} />
@@ -141,6 +143,8 @@ export function FleetPage() {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FleetFilter>('all')
   const [sort, setSort] = useState<FleetSort>('worst')
+  const [twinOpen, setTwinOpen] = useState(false)
+  const canCreate = useHasRole('engineer')
 
   const { data: machines = [], isLoading, isError, error } = useQuery({
     queryKey: ['machines'],
@@ -163,12 +167,25 @@ export function FleetPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-100">Fleet health</h1>
-        <p className="text-sm text-slate-400">
-          Per-machine, per-part unsupervised anomaly detection · NAMUR NE 107 · offline-first
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-100">Fleet health</h1>
+          <p className="text-sm text-slate-400">
+            Per-machine, per-part unsupervised anomaly detection · NAMUR NE 107 · offline-first
+          </p>
+        </div>
+        {canCreate && (
+          <button
+            type="button"
+            data-testid="new-twin"
+            onClick={() => setTwinOpen(true)}
+            className="rounded-md border border-slate-300/60 bg-white/10 px-4 py-2 text-sm font-semibold text-slate-100 hover:bg-white/20"
+          >
+            + New digital twin
+          </button>
+        )}
       </div>
+      {twinOpen && <NewTwinDialog onClose={() => setTwinOpen(false)} />}
 
       <div data-testid="fleet-kpis" className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Kpi label="Machines" value={kpis.machines} />
