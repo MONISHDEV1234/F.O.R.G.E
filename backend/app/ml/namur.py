@@ -29,9 +29,9 @@ class NamurStatus:
 
 
 NAMUR_DEFINITIONS: dict[str, NamurStatus] = {
-    "N": NamurStatus(code="N", label="Normal", severity=0, color="#22c55e"),
+    "N": NamurStatus(code="N", label="Normal", severity=0, color="#ec4899"),
     "C": NamurStatus(code="C", label="Check Function", severity=1, color="#3b82f6"),
-    "M": NamurStatus(code="M", label="Maintenance Required", severity=2, color="#eab308"),
+    "M": NamurStatus(code="M", label="Maintenance Required", severity=2, color="#3346c4"),
     "O": NamurStatus(code="O", label="Out of Specification", severity=3, color="#f97316"),
     "F": NamurStatus(code="F", label="Failure", severity=4, color="#ef4444"),
 }

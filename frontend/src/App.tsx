@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth } from './api/client'
 import { FleetPage } from './pages/FleetPage'
+import { SplashScreen } from './components/SplashScreen'
 import { LoginPage } from './pages/LoginPage'
 import { useAuthStore } from './store/useAuthStore'
 import { useForgeStore } from './store/useForgeStore'
@@ -140,7 +141,8 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="relative min-h-dvh flex flex-col bg-[#03050a] text-slate-100">
+      <div className="relative min-h-dvh flex flex-col bg-[#050505] text-slate-100">
+        <SplashScreen />
         {offlineSimMode && (
           <div
             data-testid="offline-sim-banner"
@@ -150,7 +152,7 @@ export default function App() {
           </div>
         )}
 
-        <header className="border-b border-sky-950/80 bg-[#050811]/95 px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+        <header className="border-b border-slate-800 bg-[#080808]/95 px-4 py-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-5">
             <span className="font-bold tracking-widest text-sky-400 text-base">
               F.O.R.G.E.

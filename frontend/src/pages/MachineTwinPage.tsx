@@ -823,7 +823,7 @@ export function MachineTwinPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="i" hide />
                     <YAxis stroke="#64748b" fontSize={9} width={26} />
-                    <Line type="monotone" dataKey="v" stroke="#38bdf8" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="v" stroke="#d4d4d4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -846,7 +846,7 @@ export function MachineTwinPage() {
                     <XAxis dataKey="band" stroke="#64748b" fontSize={9} />
                     <YAxis stroke="#64748b" fontSize={9} width={26} />
                     <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', fontSize: '11px' }} />
-                    <Bar dataKey="energy" fill="#38bdf8" isAnimationActive={false} />
+                    <Bar dataKey="energy" fill="#d4d4d4" isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -866,7 +866,7 @@ export function MachineTwinPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="t" hide />
                     <YAxis domain={[0, 100]} stroke="#64748b" fontSize={9} width={26} />
-                    <Line type="monotone" dataKey="risk" stroke={activePart?.namur_color || '#38bdf8'} strokeWidth={2} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="risk" stroke={activePart?.namur_color || '#d4d4d4'} strokeWidth={2} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
