@@ -1,4 +1,4 @@
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useMatch } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth, fetchMachine, modelLabel } from './api/client'
@@ -155,6 +155,21 @@ function ChangeMachine() {
   )
 }
 
+/** Every fresh page load starts on the machine chooser, right after the intro. */
+let landed = false
+function LandOnChooser() {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (landed) return
+    landed = true
+    if (pathname === '/' || pathname === '/fleet' || pathname.startsWith('/machines/')) {
+      navigate('/choose', { replace: true })
+    }
+  }, [navigate, pathname])
+  return null
+}
+
 export default function App() {
   const selectedMachineId = useForgeStore((s) => s.selectedMachineId)
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
@@ -204,6 +219,7 @@ export default function App() {
               </NavLink>
             </nav>
             <ChangeMachine />
+            <LandOnChooser />
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <HealthBanner />

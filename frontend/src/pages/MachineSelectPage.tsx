@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { createTwin, fetchMachines, fetchTwinTypes } from '../api/client'
+import { splashRemainingMs } from '../components/SplashScreen'
 import { useForgeStore } from '../store/useForgeStore'
 
 const PICTURES: Record<string, string> = {
@@ -16,6 +17,7 @@ export function MachineSelectPage() {
   const setSelectedPartId = useForgeStore((s) => s.setSelectedPartId)
   const { data: types = [], isLoading, isError } = useQuery({ queryKey: ['twin-types'], queryFn: fetchTwinTypes })
   const [busy, setBusy] = useState<string | null>(null)
+  const [delay] = useState(() => splashRemainingMs())
   const [error, setError] = useState<string | null>(null)
 
   const start = async (machineType: string) => {
@@ -37,7 +39,11 @@ export function MachineSelectPage() {
   }
 
   return (
-    <div data-testid="machine-select" className="mx-auto flex w-full max-w-6xl flex-col gap-6 py-6">
+    <div
+      data-testid="machine-select"
+      className="forge-rise mx-auto flex w-full max-w-6xl flex-col gap-6 py-6"
+      style={{ animationDelay: `${delay}ms` }}
+    >
       <div className="text-center">
         <h1 className="text-3xl font-bold tracking-wide text-slate-100">Choose a machine</h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -50,14 +56,15 @@ export function MachineSelectPage() {
       {error && <p className="text-center text-sm text-red-400">{error}</p>}
 
       <div className="grid gap-6 md:grid-cols-2">
-        {types.map((t) => (
+        {types.map((t, i) => (
           <button
             key={t.machine_type}
             type="button"
             data-testid={`select-${t.machine_type}`}
             disabled={busy !== null}
+            style={{ animationDelay: `${delay + 150 + i * 150}ms` }}
             onClick={() => void start(t.machine_type)}
-            className="uk-panel uk-glass group flex flex-col overflow-hidden text-left transition hover:border-slate-300/60 disabled:opacity-60"
+            className="forge-rise uk-panel uk-glass group flex flex-col overflow-hidden text-left transition hover:border-slate-300/60 disabled:opacity-60"
           >
             <div className="aspect-[2/1] w-full overflow-hidden bg-black">
               <img

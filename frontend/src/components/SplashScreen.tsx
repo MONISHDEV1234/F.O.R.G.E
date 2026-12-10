@@ -6,6 +6,11 @@ const FADE_MS = 700
 // Module-level flag: survives in-app navigation, resets on every page load/reload.
 let playedThisLoad = false
 
+/** Milliseconds until the intro starts fading (0 once it has played), so the next screen can fade in as it clears. */
+export function splashRemainingMs(): number {
+  return playedThisLoad ? 0 : SHOW_MS - 200
+}
+
 /** Full-screen FORGE intro: letters rise in one by one, then the overlay fades into the dashboard. Plays on every page load. */
 export function SplashScreen() {
   const [phase, setPhase] = useState<'show' | 'fade' | 'done'>(() => (playedThisLoad ? 'done' : 'show'))
