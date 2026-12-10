@@ -23,8 +23,8 @@ export function partLabel(partId: string): string {
 
 /** Axis/tooltip inks — text never wears the series colour. */
 export const CHART_INK = {
-  axis: '#64748b',
+  axis: '#737373',
   grid: 'rgba(148, 163, 184, 0.12)',
-  text: '#cbd5e1',
-  muted: '#94a3b8',
+  text: '#d4d4d4',
+  muted: '#a3a3a3',
 }

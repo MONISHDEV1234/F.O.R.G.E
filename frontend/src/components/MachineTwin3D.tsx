@@ -4,10 +4,24 @@ import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedB
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import type { DataSourceKind, PartHealth } from '../types/forge'
+import { FaultCallout3D, pickFaultPart } from './FaultCallout3D'
+import {
+  CENTER_ANCHORS,
+  CENTER_CALLOUT_SCREEN,
+  CENTER_CAMERAS,
+  CENTER_DEFAULT_CAM,
+  CENTER_DEFAULT_LOOK,
+  MachiningCenterScene,
+} from './MachiningCenter3D'
 import { useForgeStore } from '../store/useForgeStore'
 
 const DEFAULT_CAM_POS = new THREE.Vector3(2.1, 1.55, 2.35)
 const DEFAULT_CAM_LOOK = new THREE.Vector3(0, 0.45, 0)
+
+/** The 3D model follows the machine model the twin was created from. */
+function variantFor(machineType: string | undefined): 'mill' | 'center' {
+  return machineType === 'machining_center_5ax' ? 'center' : 'mill'
+}
 
 const SHORT_LABELS: Record<string, string> = {
   spindle: 'Spindle',
@@ -40,6 +54,7 @@ declare global {
 }
 
 function CameraRig({
+  variant,
   machineId,
   selectedPart,
   resetTick,
@@ -48,6 +63,7 @@ function CameraRig({
   flyingRef,
   labelRefs,
 }: {
+  variant: 'mill' | 'center'
   machineId: string
   selectedPart: PartHealth | null
   resetTick: number
@@ -57,8 +73,11 @@ function CameraRig({
   labelRefs: React.MutableRefObject<Record<string, HTMLButtonElement | null>>
 }) {
   const { camera, gl, size } = useThree()
-  const targetPos = useRef(DEFAULT_CAM_POS.clone())
-  const targetLook = useRef(DEFAULT_CAM_LOOK.clone())
+  const defaultPos = variant === 'center' ? CENTER_DEFAULT_CAM : DEFAULT_CAM_POS
+  const defaultLook = variant === 'center' ? CENTER_DEFAULT_LOOK : DEFAULT_CAM_LOOK
+  const anchors = variant === 'center' ? CENTER_ANCHORS : PART_ANCHORS
+  const targetPos = useRef(defaultPos.clone())
+  const targetLook = useRef(defaultLook.clone())
   const projVec = useRef(new THREE.Vector3())
 
   useEffect(() => {
@@ -67,18 +86,18 @@ function CameraRig({
     if (pos && pos.length === 3) {
       targetPos.current.set(pos[0] * 1.35, pos[1] * 1.25, pos[2] * 1.35)
     } else {
-      targetPos.current.copy(DEFAULT_CAM_POS)
+      targetPos.current.copy(defaultPos)
     }
     if (look && look.length === 3) {
       targetLook.current.set(look[0], look[1], look[2])
     } else {
-      targetLook.current.copy(DEFAULT_CAM_LOOK)
+      targetLook.current.copy(defaultLook)
     }
     flyingRef.current = true
     // Fly only when the selected part (or reset) changes: camera arrays are re-created on
     // every SSE frame, so depending on them would restart the animation 4x per second.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPart?.part_id, resetTick, flyingRef])
+  }, [selectedPart?.part_id, resetTick, flyingRef, variant])
 
   useFrame((_, delta) => {
     if (flyingRef.current) {
@@ -93,7 +112,7 @@ function CameraRig({
       }
     }
 
-    const lookPt = controlsRef.current?.target ?? DEFAULT_CAM_LOOK
+    const lookPt = controlsRef.current?.target ?? defaultLook
     window.__forgeScene = {
       machineId,
       cameraDistance: Number(camera.position.distanceTo(lookPt).toFixed(4)),
@@ -110,7 +129,7 @@ function CameraRig({
     // Project 3D anchors to 2D screen coords with simple collision avoidance (no <Html> portal)
     const projected: Array<{ id: string; x: number; y: number; visible: boolean }> = []
     for (const p of parts) {
-      const anchor = PART_ANCHORS[p.part_id] ?? [0, 0.5, 0]
+      const anchor = anchors[p.part_id] ?? [0, 0.5, 0]
       projVec.current.set(anchor[0], anchor[1], anchor[2]).project(camera)
       const visible = projVec.current.z < 1
       const rawX = (projVec.current.x * 0.5 + 0.5) * size.width
@@ -180,7 +199,7 @@ function useLatheProfile(points: Array<[number, number]>, segments = 20) {
 
 function usePartEmissive(part: PartHealth | undefined, selected: boolean, hovered: boolean) {
   const matRef = useRef<THREE.MeshStandardMaterial>(null)
-  const color = part?.namur_color || '#3b82f6'
+  const color = part && part.namur_code !== 'N' && part.namur_code !== 'C' ? part.namur_color : '#8a8a8a'
   useFrame(({ clock }) => {
     if (!matRef.current || !part) return
     if (part.namur_code === 'F' || part.namur_code === 'O') {
@@ -259,9 +278,9 @@ function SpindleAssembly({
       }}
     >
       <mesh geometry={housingGeo} castShadow receiveShadow>
-        <meshStandardMaterial
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false}
           ref={matRef}
-          color="#475569"
+          color="#4a4a4a"
           emissive={color}
           emissiveIntensity={0.18}
           roughness={0.32}
@@ -270,18 +289,18 @@ function SpindleAssembly({
       </mesh>
       {/* Z-axis saddle carriage bolting spindle onto column guideways */}
       <RoundedBox position={[0, 0.08, -0.17]} args={[0.36, 0.34, 0.22]} radius={0.02} smoothness={2} castShadow receiveShadow>
-        <meshStandardMaterial color="#334155" roughness={0.48} metalness={0.55} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#383838" roughness={0.48} metalness={0.55} />
       </RoundedBox>
       <group ref={shaftRef}>
         <mesh position={[0, -0.24, 0]} castShadow>
           <cylinderGeometry args={[0.07, 0.07, 0.08, 18]} />
-          <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#b0b0b0" metalness={0.85} roughness={0.2} />
         </mesh>
       </group>
       {selected && (
         <mesh raycast={() => null}>
           <cylinderGeometry args={[0.21, 0.21, 0.54, 16]} />
-          <meshBasicMaterial color="#22d3ee" wireframe />
+          <meshBasicMaterial color="#e8e8e8" wireframe />
         </mesh>
       )}
     </group>
@@ -351,9 +370,9 @@ function ToolHolderAssembly({
     >
       <group ref={spinRef}>
         <mesh geometry={holderGeo} castShadow>
-          <meshStandardMaterial
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false}
             ref={matRef}
-            color="#64748b"
+            color="#666666"
             emissive={color}
             emissiveIntensity={0.18}
             metalness={0.8}
@@ -363,7 +382,7 @@ function ToolHolderAssembly({
         {/* End mill shank + 4 helical flute ribs */}
         <mesh position={[0, -0.13, 0]} castShadow>
           <cylinderGeometry args={[0.022, 0.022, 0.14, 12]} />
-          <meshStandardMaterial color="#e2e8f0" metalness={0.9} roughness={0.18} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#cfcfcf" metalness={0.9} roughness={0.18} />
         </mesh>
         {[0, 1, 2, 3].map((idx) => (
           <mesh
@@ -372,14 +391,14 @@ function ToolHolderAssembly({
             rotation={[0.18, (idx * Math.PI) / 2, 0.12]}
           >
             <boxGeometry args={[0.048, 0.1, 0.007]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.22} />
+            <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#7c7c7c" metalness={0.85} roughness={0.22} />
           </mesh>
         ))}
       </group>
       {selected && (
         <mesh raycast={() => null} position={[0, -0.04, 0]}>
           <cylinderGeometry args={[0.09, 0.09, 0.34, 12]} />
-          <meshBasicMaterial color="#22d3ee" wireframe />
+          <meshBasicMaterial color="#e8e8e8" wireframe />
         </mesh>
       )}
     </group>
@@ -404,7 +423,7 @@ function BallScrewAndTableAssembly({
 
   const threadGeo = useMemo(() => new THREE.TorusGeometry(0.032, 0.008, 8, 16), [])
   const steelMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.25 }),
+    () => new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.62, clearcoat: 1, depthWrite: false, color: '#b0b0b0', metalness: 0.85, roughness: 0.25 }),
     [],
   )
   const threadTransforms = useMemo(
@@ -451,30 +470,30 @@ function BallScrewAndTableAssembly({
       {[-0.02, 0.32].map((zPos, i) => (
         <mesh key={i} position={[0, 0.02, zPos]} castShadow>
           <boxGeometry args={[1.18, 0.03, 0.04]} />
-          <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.22} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#7c7c7c" metalness={0.85} roughness={0.22} />
         </mesh>
       ))}
       {/* Ball screw shaft + instanced threads + bearing blocks */}
       <group position={[0, 0.03, 0.15]} rotation={[0, 0, Math.PI / 2]}>
         <mesh ref={screwRef} castShadow>
           <cylinderGeometry args={[0.024, 0.024, 1.04, 14]} />
-          <meshStandardMaterial color="#cbd5e1" metalness={0.88} roughness={0.2} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#b0b0b0" metalness={0.88} roughness={0.2} />
         </mesh>
       </group>
       <InstancedDetails count={24} geometry={threadGeo} material={steelMat} transforms={threadTransforms} />
       {[-0.54, 0.54].map((xPos, i) => (
         <mesh key={i} position={[xPos, 0.035, 0.15]} castShadow>
           <boxGeometry args={[0.06, 0.08, 0.12]} />
-          <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.4} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#383838" metalness={0.5} roughness={0.4} />
         </mesh>
       ))}
 
       {/* Moving worktable + T-slots + vise/workpiece */}
       <group ref={tableRef} position={[0, 0.085, 0.15]}>
         <RoundedBox args={[0.88, 0.07, 0.44]} radius={0.012} smoothness={3} castShadow receiveShadow>
-          <meshStandardMaterial
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false}
             ref={matRef}
-            color="#475569"
+            color="#4a4a4a"
             emissive={color}
             emissiveIntensity={0.14}
             metalness={0.6}
@@ -484,38 +503,38 @@ function BallScrewAndTableAssembly({
         {[-0.12, 0, 0.12].map((zOff, i) => (
           <mesh key={i} position={[0, 0.037, zOff]}>
             <boxGeometry args={[0.84, 0.006, 0.018]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.8} />
+            <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#161616" roughness={0.8} />
           </mesh>
         ))}
         {/* Vise jaws + aluminum billet + milled pocket */}
         <mesh position={[0, 0.06, 0]} castShadow>
           <boxGeometry args={[0.26, 0.045, 0.22]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.4} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#262626" metalness={0.55} roughness={0.4} />
         </mesh>
         <mesh position={[0, 0.095, -0.08]} castShadow>
           <boxGeometry args={[0.22, 0.035, 0.035]} />
-          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#4a4a4a" metalness={0.7} roughness={0.3} />
         </mesh>
         <mesh position={[0, 0.095, 0.08]} castShadow>
           <boxGeometry args={[0.22, 0.035, 0.035]} />
-          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#4a4a4a" metalness={0.7} roughness={0.3} />
         </mesh>
         {/* Brushed aluminum workpiece billet */}
         <mesh position={[0, 0.108, 0]} castShadow receiveShadow>
           <boxGeometry args={[0.18, 0.045, 0.12]} />
-          <meshStandardMaterial color="#e2e8f0" metalness={0.88} roughness={0.22} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#cfcfcf" metalness={0.88} roughness={0.22} />
         </mesh>
         {/* Machined pocket recess */}
         <mesh position={[0, 0.131, 0]}>
           <boxGeometry args={[0.13, 0.004, 0.075]} />
-          <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.35} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#383838" metalness={0.75} roughness={0.35} />
         </mesh>
       </group>
 
       {selected && (
         <mesh raycast={() => null} position={[0, 0.09, 0.15]}>
           <boxGeometry args={[1.22, 0.24, 0.5]} />
-          <meshBasicMaterial color="#22d3ee" wireframe />
+          <meshBasicMaterial color="#e8e8e8" wireframe />
         </mesh>
       )}
     </group>
@@ -540,7 +559,7 @@ function DriveMotorAssembly({
 
   const finGeo = useMemo(() => new THREE.CylinderGeometry(0.185, 0.185, 0.012, 20), [])
   const finMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.65, roughness: 0.35 }),
+    () => new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.62, clearcoat: 1, depthWrite: false, color: '#383838', metalness: 0.65, roughness: 0.35 }),
     [],
   )
   const finTransforms = useMemo(
@@ -585,9 +604,9 @@ function DriveMotorAssembly({
     >
       <mesh castShadow receiveShadow>
         <cylinderGeometry args={[0.16, 0.16, 0.38, 22]} />
-        <meshStandardMaterial
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false}
           ref={matRef}
-          color="#334155"
+          color="#383838"
           emissive={color}
           emissiveIntensity={0.16}
           metalness={0.55}
@@ -598,30 +617,30 @@ function DriveMotorAssembly({
       {/* Top fan end-cap + spinning cooling rotor */}
       <mesh position={[0, 0.21, 0]} castShadow>
         <cylinderGeometry args={[0.15, 0.16, 0.06, 20]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.5} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#262626" metalness={0.5} roughness={0.5} />
       </mesh>
       {/* Lower mounting flange & bracket bolting motor to machine column */}
       <mesh position={[0.21, -0.18, -0.02]} castShadow receiveShadow>
         <boxGeometry args={[0.42, 0.07, 0.24]} />
-        <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.4} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#383838" metalness={0.6} roughness={0.4} />
       </mesh>
       {/* Belt-drive guard connecting motor pulley to spindle head casting */}
       <mesh position={[0.24, 0.34, 0.08]} rotation={[0, -0.25, 0.38]} castShadow>
         <boxGeometry args={[0.56, 0.09, 0.18]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.55} roughness={0.45} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#262626" metalness={0.55} roughness={0.45} />
       </mesh>
       <group ref={fanRef} position={[0, 0.245, 0]}>
         {[0, 1, 2].map((b) => (
           <mesh key={b} rotation={[0, (b * Math.PI) / 3, 0]}>
             <boxGeometry args={[0.24, 0.01, 0.025]} />
-            <meshStandardMaterial color="#38bdf8" metalness={0.7} roughness={0.25} />
+            <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#d4d4d4" metalness={0.7} roughness={0.25} />
           </mesh>
         ))}
       </group>
       {selected && (
         <mesh raycast={() => null}>
           <cylinderGeometry args={[0.21, 0.21, 0.48, 16]} />
-          <meshBasicMaterial color="#22d3ee" wireframe />
+          <meshBasicMaterial color="#e8e8e8" wireframe />
         </mesh>
       )}
     </group>
@@ -673,9 +692,9 @@ function CoolantAssembly({
       }}
     >
       <RoundedBox args={[0.34, 0.34, 0.34]} radius={0.025} smoothness={3} castShadow receiveShadow>
-        <meshStandardMaterial
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false}
           ref={matRef}
-          color="#1e3a5f"
+          color="#1a1a1a"
           emissive={color}
           emissiveIntensity={0.14}
           metalness={0.35}
@@ -685,20 +704,20 @@ function CoolantAssembly({
       {/* Pump cap */}
       <mesh position={[0.05, 0.19, 0]} castShadow>
         <cylinderGeometry args={[0.06, 0.06, 0.06, 14]} />
-        <meshStandardMaterial color="#475569" metalness={0.6} roughness={0.35} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#4a4a4a" metalness={0.6} roughness={0.35} />
       </mesh>
       {/* Coolant hose + brass nozzle */}
       <mesh geometry={hoseGeo} castShadow>
-        <meshStandardMaterial color="#0284c7" roughness={0.45} metalness={0.2} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#3a3a3a" roughness={0.45} metalness={0.2} />
       </mesh>
       <mesh position={[0.6, 0.23, -0.08]} rotation={[0, 0, -0.7]}>
         <coneGeometry args={[0.02, 0.05, 10]} />
-        <meshStandardMaterial color="#eab308" metalness={0.8} roughness={0.25} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#3346c4" metalness={0.8} roughness={0.25} />
       </mesh>
       {selected && (
         <mesh raycast={() => null}>
           <boxGeometry args={[0.4, 0.4, 0.4]} />
-          <meshBasicMaterial color="#22d3ee" wireframe />
+          <meshBasicMaterial color="#e8e8e8" wireframe />
         </mesh>
       )}
     </group>
@@ -722,7 +741,7 @@ function CabinetAssembly({
   const { matRef, color } = usePartEmissive(part, selected, hovered)
 
   const ventGeo = useMemo(() => new THREE.BoxGeometry(0.22, 0.012, 0.015), [])
-  const ventMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.7 }), [])
+  const ventMat = useMemo(() => new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.62, clearcoat: 1, depthWrite: false, color: '#161616', roughness: 0.7 }), [])
   const ventTransforms = useMemo(
     () => Array.from({ length: 8 }, (_, i) => ({ pos: [0, -0.26 + i * 0.032, 0.228] as [number, number, number] })),
     [],
@@ -749,9 +768,9 @@ function CabinetAssembly({
       }}
     >
       <RoundedBox args={[0.42, 0.86, 0.44]} radius={0.02} smoothness={3} castShadow receiveShadow>
-        <meshStandardMaterial
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false}
           ref={matRef}
-          color="#334155"
+          color="#383838"
           emissive={color}
           emissiveIntensity={0.14}
           metalness={0.5}
@@ -761,15 +780,15 @@ function CabinetAssembly({
       {/* Door handle */}
       <mesh position={[0.14, 0.04, 0.23]}>
         <boxGeometry args={[0.025, 0.14, 0.025]} />
-        <meshStandardMaterial color="#cbd5e1" metalness={0.8} roughness={0.25} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#b0b0b0" metalness={0.8} roughness={0.25} />
       </mesh>
       {/* Instanced vents */}
       <InstancedDetails count={8} geometry={ventGeo} material={ventMat} transforms={ventTransforms} />
       {/* Emissive indicator lights + E-stop */}
       {[
-        [-0.1, 0.34, '#22c55e'],
-        [-0.03, 0.34, '#eab308'],
-        [0.04, 0.34, part.namur_code === 'F' ? '#ef4444' : '#475569'],
+        [-0.1, 0.34, '#ec4899'],
+        [-0.03, 0.34, '#3346c4'],
+        [0.04, 0.34, part.namur_code === 'F' ? '#ef4444' : '#4a4a4a'],
       ].map(([x, y, c], idx) => (
         <mesh key={idx} position={[x as number, y as number, 0.228]}>
           <sphereGeometry args={[0.016, 10, 10]} />
@@ -779,22 +798,22 @@ function CabinetAssembly({
       {/* Red E-stop mushroom button */}
       <mesh position={[0.12, 0.34, 0.235]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.022, 0.018, 0.02, 12]} />
-        <meshStandardMaterial color="#dc2626" roughness={0.35} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#dc2626" roughness={0.35} />
       </mesh>
       {/* 3-Tier Industrial Stack Light on cabinet roof */}
       <mesh position={[0, 0.48, 0]}>
         <cylinderGeometry args={[0.012, 0.012, 0.12, 10]} />
-        <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.25} />
+        <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#7c7c7c" metalness={0.8} roughness={0.25} />
       </mesh>
       {[
-        { y: 0.56, col: '#22c55e', active: worstNamur === 'N' },
-        { y: 0.61, col: '#eab308', active: worstNamur === 'M' },
+        { y: 0.56, col: '#ec4899', active: worstNamur === 'N' },
+        { y: 0.61, col: '#3346c4', active: worstNamur === 'M' },
         { y: 0.66, col: '#ef4444', active: worstNamur === 'O' || worstNamur === 'F' },
       ].map((tier, idx) => (
         <mesh key={idx} position={[0, tier.y, 0]}>
           <cylinderGeometry args={[0.032, 0.032, 0.045, 14]} />
           <meshStandardMaterial
-            color={tier.active ? tier.col : '#1e293b'}
+            color={tier.active ? tier.col : '#262626'}
             emissive={tier.active ? tier.col : '#000000'}
             emissiveIntensity={tier.active ? 2.2 : 0}
             roughness={0.25}
@@ -804,7 +823,7 @@ function CabinetAssembly({
       {selected && (
         <mesh raycast={() => null}>
           <boxGeometry args={[0.48, 0.92, 0.5]} />
-          <meshBasicMaterial color="#22d3ee" wireframe />
+          <meshBasicMaterial color="#e8e8e8" wireframe />
         </mesh>
       )}
     </group>
@@ -819,7 +838,7 @@ function HousingEnclosure({ transparent }: { transparent: boolean }) {
       <mesh position={[0, 0.58, 0.66]} raycast={noopRaycast}>
         <boxGeometry args={[1.65, 0.96, 0.025]} />
         <meshPhysicalMaterial
-          color="#0f172a"
+          color="#161616"
           transparent
           opacity={transparent ? 0.08 : 0.36}
           roughness={0.12}
@@ -837,7 +856,7 @@ function HousingEnclosure({ transparent }: { transparent: boolean }) {
         <mesh key={i} position={[x, y, z]} raycast={noopRaycast}>
           <boxGeometry args={[w, h, d]} />
           <meshStandardMaterial
-            color="#475569"
+            color="#4a4a4a"
             transparent
             opacity={transparent ? 0.2 : 0.85}
             metalness={0.6}
@@ -876,7 +895,7 @@ function MachiningEffects({ parts }: { parts: PartHealth[] }) {
         raycast={() => null}
       >
         <cylinderGeometry args={[0.006, 0.022, 0.19, 8]} />
-        <meshBasicMaterial color="#38bdf8" transparent opacity={0.35} depthWrite={false} />
+        <meshBasicMaterial color="#d4d4d4" transparent opacity={0.35} depthWrite={false} />
       </mesh>
     </group>
   )
@@ -884,6 +903,7 @@ function MachiningEffects({ parts }: { parts: PartHealth[] }) {
 
 export function MachineTwin3D({
   machineId,
+  machineType,
   parts,
   selectedPartId,
   dataSource,
@@ -894,6 +914,7 @@ export function MachineTwin3D({
   onSelectPart,
 }: {
   machineId: string
+  machineType?: string
   parts: PartHealth[]
   selectedPartId: string | null
   dataSource: DataSourceKind
@@ -906,12 +927,18 @@ export function MachineTwin3D({
   const [interiorOpen, setInteriorOpen] = useState(false)
   const [hoveredPart, setHoveredPart] = useState<PartHealth | null>(null)
   const [resetTick, setResetTick] = useState(0)
+  const variant = variantFor(machineType)
   const lowGraphics = useForgeStore((s) => s.lowGraphics)
   const setLowGraphics = useForgeStore((s) => s.setLowGraphics)
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const flyingRef = useRef(false)
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const selectedPart = parts.find((p) => p.part_id === selectedPartId) ?? null
+  const rawSelected = parts.find((p) => p.part_id === selectedPartId) ?? null
+  const selectedPart =
+    rawSelected && variant === 'center' && CENTER_CAMERAS[rawSelected.part_id]
+      ? { ...rawSelected, camera: CENTER_CAMERAS[rawSelected.part_id] }
+      : rawSelected
+  const faultCallout = pickFaultPart(parts, selectedPartId)
   const isTransparent = interiorOpen || selectedPart !== null
 
   const byId = Object.fromEntries(parts.map((p) => [p.part_id, p]))
@@ -923,7 +950,7 @@ export function MachineTwin3D({
   return (
     <div
       data-testid="twin-canvas-container"
-      className="relative h-[375px] xl:h-[400px] w-full overflow-hidden rounded-lg border border-sky-500/30 bg-[#020408] shadow-[0_0_25px_rgba(14,165,233,0.12)]"
+      className="relative h-[420px] xl:h-[500px] w-full overflow-hidden rounded-lg border border-sky-500/30 bg-[#050505] shadow-[0_0_25px_rgba(14,165,233,0.12)]"
     >
       <div className="pointer-events-none absolute top-0 left-0 z-10 h-3.5 w-3.5 border-t-2 border-l-2 border-sky-400/70" />
       <div className="pointer-events-none absolute top-0 right-0 z-10 h-3.5 w-3.5 border-t-2 border-r-2 border-sky-400/70" />
@@ -940,41 +967,45 @@ export function MachineTwin3D({
         }}
         onClick={() => setInteriorOpen(true)}
       >
-        <color attach="background" args={['#020408']} />
-        <ambientLight intensity={0.45} />
-        <directionalLight position={[3.5, 5.5, 3.5]} intensity={1.15} color="#e0f2fe" castShadow shadow-mapSize={[1024, 1024]} />
-        <hemisphereLight args={['#38bdf8', '#020408', 0.35]} />
+        <color attach="background" args={['#050505']} />
+        <ambientLight intensity={1.0} />
+        <directionalLight position={[3.5, 5.5, 3.5]} intensity={1.9} color="#ffffff" castShadow shadow-mapSize={[1024, 1024]} />
+        <hemisphereLight args={['#d4d4d4', '#050505', 0.35]} />
 
         {/* Offline procedural environment map (zero remote HDR fetches) */}
         <Environment resolution={128}>
-          <Lightformer intensity={1.8} position={[0, 4, 2]} scale={[6, 2, 1]} color="#e0f2fe" />
-          <Lightformer intensity={1.4} position={[-4, 2, -2]} scale={[4, 3, 1]} color="#0ea5e9" />
-          <Lightformer intensity={1.2} position={[4, 1.5, -2]} scale={[4, 3, 1]} color="#3b82f6" />
+          <Lightformer intensity={3.2} position={[0, 4, 2]} scale={[6, 2, 1]} color="#ffffff" />
+          <Lightformer intensity={2.6} position={[-4, 2, -2]} scale={[4, 3, 1]} color="#a3a3a3" />
+          <Lightformer intensity={2.4} position={[4, 1.5, -2]} scale={[4, 3, 1]} color="#e8e8e8" />
         </Environment>
 
+        {variant === 'center' ? (
+          <MachiningCenterScene parts={parts} selectedPartId={selectedPartId} onSelect={select} onHover={setHoveredPart} />
+        ) : (
+          <>
         {/* Cast VMC base, column & head casting (chamfered RoundedBox) */}
         <RoundedBox position={[0, -0.04, 0]} args={[2.1, 0.14, 1.32]} radius={0.025} smoothness={3} receiveShadow>
-          <meshStandardMaterial color="#1e293b" roughness={0.65} metalness={0.45} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#262626" roughness={0.65} metalness={0.45} />
         </RoundedBox>
         <RoundedBox position={[0, 0.62, -0.26]} args={[0.48, 1.24, 0.36]} radius={0.03} smoothness={3} castShadow receiveShadow>
-          <meshStandardMaterial color="#334155" roughness={0.55} metalness={0.5} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#383838" roughness={0.55} metalness={0.5} />
         </RoundedBox>
         <RoundedBox position={[0, 1.04, -0.02]} args={[0.44, 0.24, 0.56]} radius={0.03} smoothness={3} castShadow receiveShadow>
-          <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.55} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#383838" roughness={0.5} metalness={0.55} />
         </RoundedBox>
         {/* Z-axis column linear guideways + enclosure worklight */}
         {[-0.13, 0.13].map((xPos, i) => (
           <mesh key={i} position={[xPos, 0.68, -0.075]} castShadow>
             <boxGeometry args={[0.032, 0.88, 0.028]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.88} roughness={0.2} />
+            <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#7c7c7c" metalness={0.88} roughness={0.2} />
           </mesh>
         ))}
         {/* Armored cable tray connecting electrical cabinet to column */}
         <mesh position={[0.42, 0.8, -0.22]} rotation={[0, 0, 0.22]} castShadow>
           <boxGeometry args={[0.42, 0.06, 0.08]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.65} roughness={0.4} />
+          <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#262626" metalness={0.65} roughness={0.4} />
         </mesh>
-        <pointLight position={[0, 0.82, 0.28]} intensity={0.85} distance={2.2} color="#e0f2fe" />
+        <pointLight position={[0, 0.82, 0.28]} intensity={0.85} distance={2.2} color="#ffffff" />
 
         <HousingEnclosure transparent={isTransparent} />
         {!lowGraphics && <MachiningEffects parts={parts} />}
@@ -1037,7 +1068,19 @@ export function MachineTwin3D({
           />
         )}
 
+          </>
+        )}
+
+        {faultCallout && <FaultCallout3D
+            part={faultCallout.part}
+            others={faultCallout.others}
+            onSelect={select}
+            anchors={variant === 'center' ? CENTER_ANCHORS : undefined}
+            screen={variant === 'center' ? CENTER_CALLOUT_SCREEN : undefined}
+          />}
+
         <CameraRig
+          variant={variant}
           machineId={machineId}
           selectedPart={selectedPart}
           resetTick={resetTick}
@@ -1052,10 +1095,10 @@ export function MachineTwin3D({
           args={[10, 10]}
           cellSize={0.5}
           cellThickness={0.5}
-          cellColor="#0c2340"
+          cellColor="#1c1c1c"
           sectionSize={2}
           sectionThickness={1}
-          sectionColor="#0284c7"
+          sectionColor="#3a3a3a"
           fadeDistance={9}
         />
         {!lowGraphics && <ContactShadows position={[0, -0.108, 0]} opacity={0.5} scale={5} blur={2} />}
@@ -1146,6 +1189,12 @@ export function MachineTwin3D({
       </div>
 
       <div className="absolute top-3 right-3 flex items-center gap-1.5">
+        <span
+          data-testid="model-label"
+          className="rounded border border-slate-700 bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-300"
+        >
+          {variant === 'center' ? '5-Axis Machining Center' : 'Compact CNC Mill'}
+        </span>
         <button
           type="button"
           data-testid="low-graphics-toggle"

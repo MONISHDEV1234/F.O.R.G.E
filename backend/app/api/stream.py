@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import AsyncIterator
 
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
 from app.core.security import auth_guard, engineer_guard, stream_guard
@@ -47,6 +47,7 @@ _replay_ts: float = 0.0
 _replay_gen: int = 0
 _spindle_fitted: bool = False
 _active_scenario: str = "healthy"
+_active_machine: str = "cnc_mill_01"  # machine the active scenario runs on
 
 
 _npz_cache: dict[str, tuple[float, dict[str, np.ndarray]]] = {}
@@ -154,7 +155,7 @@ def _build_stream_payload(machine_id: str) -> dict | None:
         "display_name": m.get("display_name") or machine_id,
         "baseline_state": m["baseline_state"],
         "baseline_pct": m["baseline_pct"],
-        "active_scenario": _active_scenario,
+        "active_scenario": _active_scenario if _active_machine == machine_id else "healthy",
         **summary,
     }
 
@@ -188,7 +189,7 @@ def invalidate_replay(machine_id: str) -> None:
 
 
 @router.get("/scenarios", summary="List available scenarios and dataset readiness", dependencies=[Depends(auth_guard)])
-def list_scenarios() -> dict:
+def list_scenarios(machine_id: str = Query("cnc_mill_01")) -> dict:
     has_hust = _NPZ_PATH.exists()
     has_mafaulda = _MAFAULDA_NPZ_PATH.exists()
     has_ai4i = _AI4I_NPZ_PATH.exists()
@@ -205,7 +206,7 @@ def list_scenarios() -> dict:
         {"id": "coolant_loss", "label": "Coolant loss", "target_part": "coolant", "data_source": "simulated"},
     ]
     return {
-        "active_scenario": _active_scenario,
+        "active_scenario": _active_scenario if _active_machine == machine_id else "healthy",
         "hust_ready": has_hust,
         "mafaulda_ready": has_mafaulda,
         "ai4i_ready": has_ai4i,
@@ -391,11 +392,15 @@ def _run_ai4i_worker(machine_id: str, gen: int) -> None:
             time.sleep(0.05)
 
 
-@router.post("/scenario/{scenario_id}", summary="Run a high-level diagnostic scenario on cnc_mill_01", dependencies=[Depends(engineer_guard)])
-def trigger_scenario(scenario_id: str) -> dict:
-    global _replay_gen, _active_scenario, _spindle_fitted
+@router.post("/scenario/{scenario_id}", summary="Run a high-level diagnostic scenario on a machine (default cnc_mill_01)", dependencies=[Depends(engineer_guard)])
+def trigger_scenario(scenario_id: str, machine_id: str = Query("cnc_mill_01", description="Machine to run the scenario on")) -> dict:
+    global _replay_gen, _active_scenario, _spindle_fitted, _active_machine
     sid = scenario_id.lower()
-    machine_id = "cnc_mill_01"
+    from app.services.health_service import list_machines
+
+    if machine_id != "cnc_mill_01" and machine_id not in {m["machine_id"] for m in list_machines()}:
+        raise HTTPException(status_code=404, detail=f"Machine '{machine_id}' not found")
+    _active_machine = machine_id
 
     if sid in ("healthy", "nominal"):
         _active_scenario = "healthy"
@@ -485,7 +490,8 @@ def trigger_scenario(scenario_id: str) -> dict:
 
 @router.post("/replay/file/{file_name}", summary="Replay any held-out HUST file onto cnc_mill_01 spindle", dependencies=[Depends(engineer_guard)])
 def trigger_replay_file(file_name: str) -> dict:
-    global _replay_gen, _active_scenario
+    global _replay_gen, _active_scenario, _active_machine
+    _active_machine = "cnc_mill_01"
     if not _NPZ_PATH.exists():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -524,7 +530,8 @@ def trigger_replay_file(file_name: str) -> dict:
 
 @router.post("/replay/{preset}", summary="Replay HUST 6206 preset (nominal, inner, outer, ball) onto cnc_mill_01 spindle", dependencies=[Depends(engineer_guard)])
 def trigger_replay_preset(preset: str) -> dict:
-    global _replay_gen, _active_scenario
+    global _replay_gen, _active_scenario, _active_machine
+    _active_machine = "cnc_mill_01"
     key = preset.lower()
     if key not in REPLAY_PRESETS:
         raise HTTPException(

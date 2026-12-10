@@ -204,3 +204,25 @@ def delete_machine(machine_id: str, purge_data: bool = False) -> dict:
     forget_part_map(machine_id)
     log.info("Deleted machine '%s' (purge_data=%s)", machine_id, purge_data)
     return deleted
+
+
+def register_twin(machine_id: str, machine_type: str, display_name: str) -> None:
+    """Register a machine created as a simulated digital twin."""
+    with _lock:
+        _load_or_create(machine_id, machine_type)
+        execute(
+            "UPDATE machine_registry SET display_name = ?, simulated_twin = 1 WHERE machine_id = ?",
+            (display_name, machine_id),
+            commit=True,
+        )
+        _cache.pop(machine_id, None)
+
+
+def list_twins() -> list[dict]:
+    from app.core.db import fetchall
+    return [dict(r) for r in fetchall("SELECT machine_id, machine_type FROM machine_registry WHERE simulated_twin = 1")]
+
+
+def is_twin(machine_id: str) -> bool:
+    row = fetchone("SELECT simulated_twin FROM machine_registry WHERE machine_id = ?", (machine_id,))
+    return bool(row and row["simulated_twin"])

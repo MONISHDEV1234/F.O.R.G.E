@@ -1,8 +1,10 @@
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth } from './api/client'
+import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth, fetchMachine, modelLabel } from './api/client'
+import { MachineSelectPage } from './pages/MachineSelectPage'
 import { FleetPage } from './pages/FleetPage'
+import { SplashScreen } from './components/SplashScreen'
 import { LoginPage } from './pages/LoginPage'
 import { useAuthStore } from './store/useAuthStore'
 import { useForgeStore } from './store/useForgeStore'
@@ -126,6 +128,48 @@ function HealthBanner() {
   )
 }
 
+/** Shows which machine is running and lets the user go back to the machine chooser. */
+function ChangeMachine() {
+  const onMachine = useMatch('/machines/:id')
+  const id = onMachine?.params.id
+  const { data } = useQuery({
+    queryKey: ['machine', id],
+    queryFn: () => fetchMachine(id as string),
+    enabled: !!id,
+    staleTime: 10_000,
+  })
+  if (!id) return null
+  return (
+    <div data-testid="current-machine" className="flex items-center gap-2 border-l border-slate-700 pl-4 text-xs">
+      <span className="text-slate-400">
+        Machine: <span className="font-semibold text-slate-100">{data ? modelLabel(data.machine_type) : id}</span>
+      </span>
+      <Link
+        to="/choose"
+        data-testid="change-machine"
+        className="rounded border border-slate-500/60 bg-white/10 px-2.5 py-1 font-semibold text-slate-100 hover:bg-white/20"
+      >
+        ⇄ Change machine
+      </Link>
+    </div>
+  )
+}
+
+/** Every fresh page load starts on the machine chooser, right after the intro. */
+let landed = false
+function LandOnChooser() {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (landed) return
+    landed = true
+    if (pathname === '/' || pathname === '/fleet' || pathname.startsWith('/machines/')) {
+      navigate('/choose', { replace: true })
+    }
+  }, [navigate, pathname])
+  return null
+}
+
 export default function App() {
   const selectedMachineId = useForgeStore((s) => s.selectedMachineId)
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
@@ -140,7 +184,8 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="relative min-h-dvh flex flex-col bg-[#03050a] text-slate-100">
+      <div className="relative min-h-dvh flex flex-col text-slate-100">
+        <SplashScreen />
         {offlineSimMode && (
           <div
             data-testid="offline-sim-banner"
@@ -150,7 +195,7 @@ export default function App() {
           </div>
         )}
 
-        <header className="border-b border-sky-950/80 bg-[#050811]/95 px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+        <header className="border-b border-slate-800 bg-[#080808]/95 px-4 py-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-5">
             <span className="font-bold tracking-widest text-sky-400 text-base">
               F.O.R.G.E.
@@ -173,6 +218,8 @@ export default function App() {
                 History
               </NavLink>
             </nav>
+            <ChangeMachine />
+            <LandOnChooser />
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <HealthBanner />
@@ -188,7 +235,8 @@ export default function App() {
           ) : (
           <Suspense fallback={<PageFallback />}>
           <Routes>
-            <Route path="/" element={<Navigate to="/fleet" replace />} />
+            <Route path="/" element={<Navigate to="/choose" replace />} />
+            <Route path="/choose" element={<MachineSelectPage />} />
             <Route path="/fleet" element={<FleetPage />} />
             <Route path="/machines/:id" element={<MachineTwinPage />} />
             <Route path="/history" element={<HistoryPage />} />
