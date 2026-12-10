@@ -171,20 +171,47 @@ export async function fetchChannels(machineId: string): Promise<ChannelInfo[]> {
   return data.channels
 }
 
-export async function fetchScenarios(): Promise<{
+export async function fetchScenarios(machineId?: string): Promise<{
   active_scenario: string
   hust_ready: boolean
   mafaulda_ready: boolean
   ai4i_ready: boolean
   scenarios: ScenarioDef[]
 }> {
-  return apiJson('/api/stream/scenarios')
+  return apiJson(`/api/stream/scenarios${machineId ? `?machine_id=${encodeURIComponent(machineId)}` : ''}`)
 }
 
 export async function triggerScenario(
   scenarioId: string,
+  machineId?: string,
 ): Promise<{ status: string; scenario: string; data_source: string; target_part: string | null }> {
-  return apiJson(`/api/stream/scenario/${encodeURIComponent(scenarioId)}`, { method: 'POST' })
+  const q = machineId ? `?machine_id=${encodeURIComponent(machineId)}` : ''
+  return apiJson(`/api/stream/scenario/${encodeURIComponent(scenarioId)}${q}`, { method: 'POST' })
+}
+
+export interface TwinType {
+  machine_type: string
+  label: string
+  blurb: string
+  parts: string[]
+}
+
+export async function fetchTwinTypes(): Promise<TwinType[]> {
+  const data = await apiJson<{ types: TwinType[] }>('/api/machines/twin-types')
+  return data.types
+}
+
+/** Create a digital twin of the chosen model; the backend starts simulating it right away. */
+export async function createTwin(machineType: string, displayName?: string): Promise<MachineSummary> {
+  return apiJson<MachineSummary>('/api/machines/twin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ machine_type: machineType, display_name: displayName || null }),
+  })
+}
+
+export function modelLabel(machineType: string | undefined): string {
+  return machineType === 'machining_center_5ax' ? '5-Axis Machining Center' : 'Compact CNC Mill'
 }
 
 export async function triggerReplayPreset(

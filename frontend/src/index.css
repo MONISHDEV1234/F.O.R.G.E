@@ -88,3 +88,21 @@ input:disabled {
 @media (prefers-reduced-motion: reduce) {
   .forge-splash-letter, .forge-splash-line, .forge-splash-tag { animation: none; opacity: 1; }
 }
+
+/* Sidebar glass: translucent, blurred, matt (no gloss, soft grain instead of a shine) */
+body {
+  background-attachment: fixed;
+  background-image:
+    radial-gradient(ellipse 40% 45% at 8% 30%, rgba(255, 255, 255, 0.22), transparent 70%),
+    radial-gradient(ellipse 35% 40% at 20% 85%, rgba(210, 210, 210, 0.16), transparent 70%),
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.05), transparent 55%),
+    linear-gradient(180deg, #050505 0%, #0a0a0a 100%);
+}
+.uk-glass {
+  background-color: rgba(0, 0, 0, 0.55);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  -webkit-backdrop-filter: blur(18px) saturate(110%);
+  backdrop-filter: blur(18px) saturate(110%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}

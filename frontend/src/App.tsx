@@ -141,7 +141,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="relative min-h-dvh flex flex-col bg-[#050505] text-slate-100">
+      <div className="relative min-h-dvh flex flex-col text-slate-100">
         <SplashScreen />
         {offlineSimMode && (
           <div

@@ -5,10 +5,23 @@ import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import type { DataSourceKind, PartHealth } from '../types/forge'
 import { FaultCallout3D, pickFaultPart } from './FaultCallout3D'
+import {
+  CENTER_ANCHORS,
+  CENTER_CALLOUT_SCREEN,
+  CENTER_CAMERAS,
+  CENTER_DEFAULT_CAM,
+  CENTER_DEFAULT_LOOK,
+  MachiningCenterScene,
+} from './MachiningCenter3D'
 import { useForgeStore } from '../store/useForgeStore'
 
 const DEFAULT_CAM_POS = new THREE.Vector3(2.1, 1.55, 2.35)
 const DEFAULT_CAM_LOOK = new THREE.Vector3(0, 0.45, 0)
+
+/** The 3D model follows the machine model the twin was created from. */
+function variantFor(machineType: string | undefined): 'mill' | 'center' {
+  return machineType === 'machining_center_5ax' ? 'center' : 'mill'
+}
 
 const SHORT_LABELS: Record<string, string> = {
   spindle: 'Spindle',
@@ -41,6 +54,7 @@ declare global {
 }
 
 function CameraRig({
+  variant,
   machineId,
   selectedPart,
   resetTick,
@@ -49,6 +63,7 @@ function CameraRig({
   flyingRef,
   labelRefs,
 }: {
+  variant: 'mill' | 'center'
   machineId: string
   selectedPart: PartHealth | null
   resetTick: number
@@ -58,8 +73,11 @@ function CameraRig({
   labelRefs: React.MutableRefObject<Record<string, HTMLButtonElement | null>>
 }) {
   const { camera, gl, size } = useThree()
-  const targetPos = useRef(DEFAULT_CAM_POS.clone())
-  const targetLook = useRef(DEFAULT_CAM_LOOK.clone())
+  const defaultPos = variant === 'center' ? CENTER_DEFAULT_CAM : DEFAULT_CAM_POS
+  const defaultLook = variant === 'center' ? CENTER_DEFAULT_LOOK : DEFAULT_CAM_LOOK
+  const anchors = variant === 'center' ? CENTER_ANCHORS : PART_ANCHORS
+  const targetPos = useRef(defaultPos.clone())
+  const targetLook = useRef(defaultLook.clone())
   const projVec = useRef(new THREE.Vector3())
 
   useEffect(() => {
@@ -68,18 +86,18 @@ function CameraRig({
     if (pos && pos.length === 3) {
       targetPos.current.set(pos[0] * 1.35, pos[1] * 1.25, pos[2] * 1.35)
     } else {
-      targetPos.current.copy(DEFAULT_CAM_POS)
+      targetPos.current.copy(defaultPos)
     }
     if (look && look.length === 3) {
       targetLook.current.set(look[0], look[1], look[2])
     } else {
-      targetLook.current.copy(DEFAULT_CAM_LOOK)
+      targetLook.current.copy(defaultLook)
     }
     flyingRef.current = true
     // Fly only when the selected part (or reset) changes: camera arrays are re-created on
     // every SSE frame, so depending on them would restart the animation 4x per second.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPart?.part_id, resetTick, flyingRef])
+  }, [selectedPart?.part_id, resetTick, flyingRef, variant])
 
   useFrame((_, delta) => {
     if (flyingRef.current) {
@@ -94,7 +112,7 @@ function CameraRig({
       }
     }
 
-    const lookPt = controlsRef.current?.target ?? DEFAULT_CAM_LOOK
+    const lookPt = controlsRef.current?.target ?? defaultLook
     window.__forgeScene = {
       machineId,
       cameraDistance: Number(camera.position.distanceTo(lookPt).toFixed(4)),
@@ -111,7 +129,7 @@ function CameraRig({
     // Project 3D anchors to 2D screen coords with simple collision avoidance (no <Html> portal)
     const projected: Array<{ id: string; x: number; y: number; visible: boolean }> = []
     for (const p of parts) {
-      const anchor = PART_ANCHORS[p.part_id] ?? [0, 0.5, 0]
+      const anchor = anchors[p.part_id] ?? [0, 0.5, 0]
       projVec.current.set(anchor[0], anchor[1], anchor[2]).project(camera)
       const visible = projVec.current.z < 1
       const rawX = (projVec.current.x * 0.5 + 0.5) * size.width
@@ -885,6 +903,7 @@ function MachiningEffects({ parts }: { parts: PartHealth[] }) {
 
 export function MachineTwin3D({
   machineId,
+  machineType,
   parts,
   selectedPartId,
   dataSource,
@@ -895,6 +914,7 @@ export function MachineTwin3D({
   onSelectPart,
 }: {
   machineId: string
+  machineType?: string
   parts: PartHealth[]
   selectedPartId: string | null
   dataSource: DataSourceKind
@@ -907,12 +927,17 @@ export function MachineTwin3D({
   const [interiorOpen, setInteriorOpen] = useState(false)
   const [hoveredPart, setHoveredPart] = useState<PartHealth | null>(null)
   const [resetTick, setResetTick] = useState(0)
+  const variant = variantFor(machineType)
   const lowGraphics = useForgeStore((s) => s.lowGraphics)
   const setLowGraphics = useForgeStore((s) => s.setLowGraphics)
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const flyingRef = useRef(false)
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({})
-  const selectedPart = parts.find((p) => p.part_id === selectedPartId) ?? null
+  const rawSelected = parts.find((p) => p.part_id === selectedPartId) ?? null
+  const selectedPart =
+    rawSelected && variant === 'center' && CENTER_CAMERAS[rawSelected.part_id]
+      ? { ...rawSelected, camera: CENTER_CAMERAS[rawSelected.part_id] }
+      : rawSelected
   const faultCallout = pickFaultPart(parts, selectedPartId)
   const isTransparent = interiorOpen || selectedPart !== null
 
@@ -925,7 +950,7 @@ export function MachineTwin3D({
   return (
     <div
       data-testid="twin-canvas-container"
-      className="relative h-[375px] xl:h-[400px] w-full overflow-hidden rounded-lg border border-sky-500/30 bg-[#050505] shadow-[0_0_25px_rgba(14,165,233,0.12)]"
+      className="relative h-[420px] xl:h-[500px] w-full overflow-hidden rounded-lg border border-sky-500/30 bg-[#050505] shadow-[0_0_25px_rgba(14,165,233,0.12)]"
     >
       <div className="pointer-events-none absolute top-0 left-0 z-10 h-3.5 w-3.5 border-t-2 border-l-2 border-sky-400/70" />
       <div className="pointer-events-none absolute top-0 right-0 z-10 h-3.5 w-3.5 border-t-2 border-r-2 border-sky-400/70" />
@@ -954,6 +979,10 @@ export function MachineTwin3D({
           <Lightformer intensity={2.4} position={[4, 1.5, -2]} scale={[4, 3, 1]} color="#e8e8e8" />
         </Environment>
 
+        {variant === 'center' ? (
+          <MachiningCenterScene parts={parts} selectedPartId={selectedPartId} onSelect={select} onHover={setHoveredPart} />
+        ) : (
+          <>
         {/* Cast VMC base, column & head casting (chamfered RoundedBox) */}
         <RoundedBox position={[0, -0.04, 0]} args={[2.1, 0.14, 1.32]} radius={0.025} smoothness={3} receiveShadow>
           <meshPhysicalMaterial transparent opacity={0.62} clearcoat={1} clearcoatRoughness={0.08} envMapIntensity={1.6} depthWrite={false} color="#262626" roughness={0.65} metalness={0.45} />
@@ -1039,9 +1068,19 @@ export function MachineTwin3D({
           />
         )}
 
-        {faultCallout && <FaultCallout3D part={faultCallout.part} others={faultCallout.others} onSelect={select} />}
+          </>
+        )}
+
+        {faultCallout && <FaultCallout3D
+            part={faultCallout.part}
+            others={faultCallout.others}
+            onSelect={select}
+            anchors={variant === 'center' ? CENTER_ANCHORS : undefined}
+            screen={variant === 'center' ? CENTER_CALLOUT_SCREEN : undefined}
+          />}
 
         <CameraRig
+          variant={variant}
           machineId={machineId}
           selectedPart={selectedPart}
           resetTick={resetTick}
@@ -1150,6 +1189,12 @@ export function MachineTwin3D({
       </div>
 
       <div className="absolute top-3 right-3 flex items-center gap-1.5">
+        <span
+          data-testid="model-label"
+          className="rounded border border-slate-700 bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-300"
+        >
+          {variant === 'center' ? '5-Axis Machining Center' : 'Compact CNC Mill'}
+        </span>
         <button
           type="button"
           data-testid="low-graphics-toggle"

@@ -4,6 +4,7 @@ Updated Phase 1: adds ingest router, device keys, simulator, retention service.
 """
 import logging
 import os
+import zlib
 import time
 from contextlib import asynccontextmanager
 import json as _stdlib_json
@@ -84,6 +85,11 @@ async def lifespan(app: FastAPI):
     else:
         log.info("Built-in simulator disabled (FORGE_SIMULATOR=0).")
 
+    # 5b. Digital twins created in the UI keep simulating after a restart.
+    from app.services.health_service import list_twins
+    for twin in list_twins():
+        sim.add_machine(twin["machine_id"], twin["machine_type"] or "cnc_mill", seed=zlib.crc32(twin["machine_id"].encode()) % 1000)
+
     # 6. MQTT connector (only when FORGE_MQTT_URL is set)
     from app.connectors import mqtt_source
     mqtt_source.start_from_env()
@@ -100,8 +106,7 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown
-    if sim_enabled:
-        sim.stop()
+    sim.stop()
     mqtt_source.stop()
     retention_service.stop()
     history_service.stop()

@@ -80,27 +80,33 @@ export function FaultCallout3D({
   part,
   others,
   onSelect,
+  anchors = ANCHORS,
+  screen = [SCREEN_X, SCREEN_Y],
 }: {
   part: PartHealth
   others: number
   onSelect: (id: string) => void
+  anchors?: Record<string, [number, number, number]>
+  screen?: [number, number]
 }) {
+  const [screenX, screenY] = screen
   const matRef = useRef<THREE.MeshBasicMaterial>(null)
   const glowRef = useRef<THREE.MeshBasicMaterial>(null)
   const dotRef = useRef<THREE.MeshBasicMaterial>(null)
-  const anchor = ANCHORS[part.part_id] ?? [0, 0.5, 0.2]
+  const anchor = anchors[part.part_id] ?? [0, 0.5, 0.2]
   const [ax, ay, az] = anchor
 
   const points = useMemo<[number, number, number][]>(() => {
-    const leftEdge = SCREEN_X - SCREEN_W / 2
-    const lift = Math.max(SCREEN_Y - 0.16, ay + 0.15)
+    const dir = ax <= screenX ? 1 : -1
+    const edge = screenX - dir * (SCREEN_W / 2)
+    const lift = Math.max(screenY - 0.16, ay + 0.15)
     return [
       [ax, ay, az], // on the part
       [ax, lift, az], // straight up
-      [ax + 0.12, SCREEN_Y, az], // slant
-      [leftEdge, SCREEN_Y, az], // straight run into the display
+      [ax + dir * 0.12, screenY, az], // slant
+      [edge, screenY, az], // straight run into the display
     ]
-  }, [ax, ay, az])
+  }, [ax, ay, az, screenX, screenY])
 
   const tex = useMemo(
     () => drawScreen(part.label, part.namur_label, part.risk_ema, others),
@@ -124,7 +130,7 @@ export function FaultCallout3D({
         <sphereGeometry args={[0.028, 16, 16]} />
         <meshBasicMaterial ref={dotRef} color={GLOW} transparent depthTest={false} toneMapped={false} />
       </mesh>
-      <group position={[SCREEN_X, SCREEN_Y, az]}>
+      <group position={[screenX, screenY, az]}>
         <Billboard follow>
           <group onClick={(e) => (e.stopPropagation(), onSelect(part.part_id))}>
             {/* bezel */}

@@ -155,8 +155,8 @@ export function MachineTwinPage() {
   })
 
   const { data: scenarioInfo } = useQuery({
-    queryKey: ['scenarios'],
-    queryFn: fetchScenarios,
+    queryKey: ['scenarios', machineId],
+    queryFn: () => fetchScenarios(machineId),
     staleTime: 15_000,
     enabled: !offlineSimMode,
   })
@@ -257,7 +257,7 @@ export function MachineTwinPage() {
     }
     setReplayMsg(`Starting scenario "${scenarioId}"…`)
     try {
-      const res = await triggerScenario(scenarioId)
+      const res = await triggerScenario(scenarioId, machine?.machine_id)
       setReplayMsg(`Scenario "${res.scenario}" active (${res.data_source})`)
     } catch (err) {
       setReplayMsg(null)
@@ -439,7 +439,7 @@ export function MachineTwinPage() {
         {/* LEFT SIDEBAR: Machine Info + Risk Gauge + Scenario Controls + Ranked Components */}
         <div className="flex flex-col gap-2.5 lg:col-span-4 xl:col-span-3">
           {/* Machine Header & Status Headline */}
-          <div className="uk-panel p-3 flex flex-col gap-1.5">
+          <div className="uk-panel uk-glass p-3 flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-100 truncate">
                 {machine.display_name || machine.machine_id}
@@ -523,7 +523,7 @@ export function MachineTwinPage() {
           )}
 
           {/* Scenario & Demo Controls */}
-          <div className="uk-panel p-3 flex flex-col gap-2">
+          <div className="uk-panel uk-glass p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Scenario Control
@@ -638,7 +638,7 @@ export function MachineTwinPage() {
           </div>
 
           {/* Ranked Components List (worst first) */}
-          <div data-testid="ranked-components-list" className="uk-panel p-3 flex-1">
+          <div data-testid="ranked-components-list" className="uk-panel uk-glass p-3 flex-1">
             <div className="mb-1.5 flex items-center justify-between">
               <h2 className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
                 Components (worst first)
@@ -788,6 +788,7 @@ export function MachineTwinPage() {
           {/* Center Wide 3D Digital Twin */}
           <MachineTwin3D
             machineId={machine.machine_id}
+            machineType={machine.machine_type}
             parts={machine.parts}
             selectedPartId={selectedPartId}
             dataSource={machineDataSource}
