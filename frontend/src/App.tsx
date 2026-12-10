@@ -1,7 +1,8 @@
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useMatch } from 'react-router-dom'
 import { lazy, Suspense, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth } from './api/client'
+import { apiUrl, fetchAlertSummary, fetchAuthConfig, fetchHealth, fetchMachine, modelLabel } from './api/client'
+import { MachineSelectPage } from './pages/MachineSelectPage'
 import { FleetPage } from './pages/FleetPage'
 import { SplashScreen } from './components/SplashScreen'
 import { LoginPage } from './pages/LoginPage'
@@ -127,6 +128,33 @@ function HealthBanner() {
   )
 }
 
+/** Shows which machine is running and lets the user go back to the machine chooser. */
+function ChangeMachine() {
+  const onMachine = useMatch('/machines/:id')
+  const id = onMachine?.params.id
+  const { data } = useQuery({
+    queryKey: ['machine', id],
+    queryFn: () => fetchMachine(id as string),
+    enabled: !!id,
+    staleTime: 10_000,
+  })
+  if (!id) return null
+  return (
+    <div data-testid="current-machine" className="flex items-center gap-2 border-l border-slate-700 pl-4 text-xs">
+      <span className="text-slate-400">
+        Machine: <span className="font-semibold text-slate-100">{data ? modelLabel(data.machine_type) : id}</span>
+      </span>
+      <Link
+        to="/choose"
+        data-testid="change-machine"
+        className="rounded border border-slate-500/60 bg-white/10 px-2.5 py-1 font-semibold text-slate-100 hover:bg-white/20"
+      >
+        ⇄ Change machine
+      </Link>
+    </div>
+  )
+}
+
 export default function App() {
   const selectedMachineId = useForgeStore((s) => s.selectedMachineId)
   const offlineSimMode = useForgeStore((s) => s.offlineSimMode)
@@ -175,6 +203,7 @@ export default function App() {
                 History
               </NavLink>
             </nav>
+            <ChangeMachine />
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <HealthBanner />
@@ -190,7 +219,8 @@ export default function App() {
           ) : (
           <Suspense fallback={<PageFallback />}>
           <Routes>
-            <Route path="/" element={<Navigate to="/fleet" replace />} />
+            <Route path="/" element={<Navigate to="/choose" replace />} />
+            <Route path="/choose" element={<MachineSelectPage />} />
             <Route path="/fleet" element={<FleetPage />} />
             <Route path="/machines/:id" element={<MachineTwinPage />} />
             <Route path="/history" element={<HistoryPage />} />
